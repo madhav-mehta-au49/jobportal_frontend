@@ -1,0 +1,493 @@
+openapi: 3.0.0
+info:
+  title: Error Handling Centralization Refactor Plan
+  version: 1.0.0
+  description: |
+    Comprehensive file-by-file plan to remove scattered error handling patterns
+    and centralize all error management through the createAxiosInstance factory.
+    
+    ANALYSIS RESULTS:
+    - 25+ files with manual 401/403 status checks
+    - 43+ files with manual login redirects
+    - 20+ files using raw fetch() calls
+    - 15+ files making direct axios calls
+    - 2 files with manual 500 error handling
+    - 512 catch blocks with potential missing error handling
+
+paths:
+  /refactor/manual-status-checks:
+    post:
+      summary: Remove Manual Status Checks
+      description: Remove manual 401/403 status checks that conflict with centralized interceptors
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                priority:
+                  type: string
+                  enum: [CRITICAL, HIGH, MEDIUM, LOW]
+                  default: CRITICAL
+                files:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ManualStatusCheckFile'
+      responses:
+        '200':
+          description: Status checks removed successfully
+
+  /refactor/manual-redirects:
+    post:
+      summary: Remove Manual Login Redirects  
+      description: Remove manual router.push/window.location.href redirects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                priority:
+                  type: string
+                  enum: [CRITICAL, HIGH, MEDIUM, LOW]
+                  default: CRITICAL
+                files:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ManualRedirectFile'
+
+  /refactor/raw-fetch-calls:
+    post:
+      summary: Convert Raw Fetch to Axios
+      description: Convert fetch() calls to use service layer or createAxiosInstance
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                priority:
+                  type: string
+                  enum: [CRITICAL, HIGH, MEDIUM, LOW]  
+                  default: HIGH
+                files:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/RawFetchFile'
+
+  /refactor/direct-axios-calls:
+    post:
+      summary: Refactor Direct Axios Usage
+      description: Convert direct axios calls to use service layer pattern
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                priority:
+                  type: string
+                  enum: [CRITICAL, HIGH, MEDIUM, LOW]
+                  default: MEDIUM
+                files:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/DirectAxiosFile'
+
+components:
+  schemas:
+    ManualStatusCheckFile:
+      type: object
+      required:
+        - filepath
+        - issues
+        - action
+      properties:
+        filepath:
+          type: string
+          example: "app/companies/[companyId]/page.tsx"
+        lines:
+          type: array
+          items:
+            type: integer
+          example: [382, 395]
+        issues:
+          type: array
+          items:
+            type: string
+          example:
+            - "Line 382: if (error?.response?.status === 401)"
+            - "Line 395: if (error?.response?.status === 401)"
+        action:
+          type: string
+          enum: [REMOVE_ENTIRE_BLOCK, REMOVE_STATUS_CHECK_ONLY, CONVERT_TO_SERVICE_CALL]
+          example: "REMOVE_ENTIRE_BLOCK"
+        reason:
+          type: string
+          example: "Centralized interceptors now handle 401 errors automatically"
+        priority:
+          type: string
+          enum: [CRITICAL, HIGH, MEDIUM, LOW]
+          default: CRITICAL
+
+    ManualRedirectFile:
+      type: object
+      required:
+        - filepath
+        - redirects
+        - action
+      properties:
+        filepath:
+          type: string
+        lines:
+          type: array
+          items:
+            type: integer
+        redirects:
+          type: array
+          items:
+            type: string
+          example:
+            - "window.location.href = '/login?redirect=' + ..."
+            - "router.push('/login')"
+        action:
+          type: string
+          enum: [REMOVE_REDIRECT, REPLACE_WITH_SERVICE_CALL, KEEP_FOR_SPECIAL_CASE]
+        context:
+          type: string
+          enum: [ADMIN, USER, PUBLIC]
+        priority:
+          type: string
+          enum: [CRITICAL, HIGH, MEDIUM, LOW]
+          default: CRITICAL
+
+    RawFetchFile:
+      type: object
+      required:
+        - filepath
+        - fetch_calls
+        - recommended_action
+      properties:
+        filepath:
+          type: string
+        lines:
+          type: array
+          items:
+            type: integer
+        fetch_calls:
+          type: array
+          items:
+            type: string
+          example:
+            - "fetch(`${API_URL}/api/user`, { credentials: 'include' })"
+        recommended_action:
+          type: string
+          enum: [CONVERT_TO_SERVICE, CREATE_AXIOS_INSTANCE, KEEP_AS_IS]
+        reason:
+          type: string
+        service_layer_exists:
+          type: boolean
+          default: false
+        priority:
+          type: string
+          enum: [HIGH, MEDIUM, LOW]
+          default: HIGH
+
+    DirectAxiosFile:
+      type: object
+      required:
+        - filepath
+        - axios_calls
+        - recommended_action
+      properties:
+        filepath:
+          type: string
+        lines:
+          type: array
+          items:
+            type: integer
+        axios_calls:
+          type: array
+          items:
+            type: string
+        recommended_action:
+          type: string
+          enum: [CONVERT_TO_SERVICE, USE_FACTORY, KEEP_WITH_INTERCEPTOR]
+        has_error_handling:
+          type: boolean
+        priority:
+          type: string
+          enum: [MEDIUM, LOW]
+          default: MEDIUM
+
+  examples:
+    CriticalStatusCheckFiles:
+      summary: Files with manual 401/403 status checks (CRITICAL)
+      value:
+        files:
+          - filepath: "app/companies/[companyId]/page.tsx"
+            lines: [382, 395]
+            issues:
+              - "if (error?.response?.status === 401) { window.location.href = '/login?redirect=' + ... }"
+              - "if (error?.response?.status === 401) { window.location.href = '/login?redirect=' + ... }"
+            action: "REMOVE_ENTIRE_BLOCK"
+            reason: "Centralized interceptors handle 401 redirects"
+            priority: "CRITICAL"
+
+          - filepath: "app/components/jobs/AutoApplyHandler.tsx"
+            lines: [166, 889]
+            issues:
+              - "if (profileError.response?.status === 401)"
+              - "} else if (submissionError.response?.status === 401)"  
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/companies/components/directory/CompanyCard.tsx"
+            lines: [108, 151]
+            issues:
+              - "if (error?.response?.status === 401)"
+              - "if (error?.response?.status === 401)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/for-employers/components/HorizontalSignupSection.tsx"
+            lines: [153]
+            issues:
+              - "if (response.status === 401 || response.status === 403)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/for-employers/components/HeroSection.tsx"
+            lines: [217]
+            issues:
+              - "if (response.status === 401 || response.status === 403)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/for-candidates/components/HorizontalSignupSection.tsx"
+            lines: [153]
+            issues:
+              - "if (response.status === 401 || response.status === 403)"
+            action: "REMOVE_ENTIRE_BLOCK" 
+            priority: "CRITICAL"
+
+          - filepath: "app/for-candidates/components/HeroSection.tsx"
+            lines: [220]
+            issues:
+              - "if (response.status === 401 || response.status === 403)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/admin/success-stories/page.tsx"
+            lines: [111]
+            issues:
+              - "if (response.status === 401 || response.status === 403)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/admin/companies/create/page.tsx"
+            lines: [271]
+            issues:
+              - "if (response.status === 401)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/admin/job-categories/[id]/edit/page.tsx"
+            lines: [65, 154]
+            issues:
+              - "} else if (response.status === 401)"
+              - "} else if (response.status === 401)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/admin/job-categories/[id]/page.tsx"
+            lines: [56]
+            issues:
+              - "} else if (response.status === 401)"
+            action: "REMOVE_ENTIRE_BLOCK" 
+            priority: "CRITICAL"
+
+          - filepath: "app/admin/users/view/[id]/page.tsx"
+            lines: [61]
+            issues:
+              - "} else if (response.status === 401)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/admin/users/edit/[id]/page.tsx"
+            lines: [68]
+            issues:
+              - "} else if (response.status === 401)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/admin/users/page.tsx"
+            lines: [94]
+            issues:
+              - "} else if (response.status === 401)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/user/candidate/create/page.tsx"
+            lines: [1371]
+            issues:
+              - "if (error.response.status === 401)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/user/components/jobs/JobDescription.tsx"
+            lines: [124, 161]
+            issues:
+              - "if (error?.response?.status === 401)"
+              - "if (error?.response?.status === 401)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/user/components/jobs/JobCardFeatured.tsx"
+            lines: [119, 156]
+            issues:
+              - "if (error?.response?.status === 401)"
+              - "if (error?.response?.status === 401)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+          - filepath: "app/user/components/jobs/jobCard.tsx"
+            lines: [157]
+            issues:
+              - "if (error?.response?.status === 401)"
+            action: "REMOVE_ENTIRE_BLOCK"
+            priority: "CRITICAL"
+
+    CriticalRawFetchFiles:
+      summary: Files using raw fetch() that bypass error handling (HIGH)
+      value:
+        files:
+          - filepath: "app/contexts/AuthContext.tsx"
+            lines: [57, 129]
+            fetch_calls:
+              - "fetch(`${API_URL}/api/user`, { credentials: 'include' })"
+              - "fetch(`${API_URL}/api/logout`, { credentials: 'include', method: 'POST' })"
+            recommended_action: "CONVERT_TO_SERVICE"
+            reason: "Auth operations should use service layer"
+            service_layer_exists: true
+            priority: "HIGH"
+
+          - filepath: "app/companies/[companyId]/layout.tsx"
+            lines: [15]
+            fetch_calls:
+              - "fetch(`${apiUrl}/companies/${companyId}`, { next: { revalidate: 900 } })"
+            recommended_action: "CREATE_AXIOS_INSTANCE"
+            reason: "SSR call needs error handling"
+            service_layer_exists: true
+            priority: "HIGH"
+
+          - filepath: "app/companies/components/dashboard/BulkUploadTab.tsx"
+            lines: [48, 79, 177, 241, 282, 320]
+            fetch_calls:
+              - "fetch(`${API_URL}/employer/bulk-job-uploads`, { credentials: 'include' })"
+              - "fetch(`${API_URL}/employer/bulk-job-uploads/${currentUpload.id}/status`)"
+              - "fetch(`${API_URL}/employer/bulk-job-uploads/upload`)"
+              - "fetch(`${API_URL}/employer/bulk-job-uploads/template`)"
+              - "fetch(`${API_URL}/employer/bulk-job-uploads/categories`)"
+              - "fetch(`${API_URL}/employer/bulk-job-uploads/${uploadId}/errors`)"
+            recommended_action: "CONVERT_TO_SERVICE" 
+            reason: "Complex bulk operations need consistent error handling"
+            service_layer_exists: false
+            priority: "HIGH"
+
+          - filepath: "app/companies/components/dashboard/CompanyJobList.tsx"
+            lines: [233]
+            fetch_calls:
+              - "fetch(`${API_BASE}/employer/jobs/${jobId}/request-feature`)"
+            recommended_action: "CONVERT_TO_SERVICE"
+            service_layer_exists: true
+            priority: "HIGH"
+
+    DirectAxiosFiles:
+      summary: Files making direct axios calls (MEDIUM)
+      value:
+        files:
+          - filepath: "app/companies/[companyId]/edit/page.tsx"
+            lines: [287, 514, 680]
+            axios_calls:
+              - "axios.get(`${API_URL}/companies/${companyId}`, { headers })"
+              - "axios.post(`${API_URL}/auth/send-email-change-otp`)"  
+              - "axios.post(`${API_URL}/companies/${companyId}`, formDataToSend)"
+            recommended_action: "CONVERT_TO_SERVICE"
+            has_error_handling: true
+            priority: "MEDIUM"
+
+          - filepath: "app/companies/[companyId]/page.tsx" 
+            lines: [246, 272, 280, 293, 314]
+            axios_calls:
+              - "axios.get(`${API_URL}/companies/${companyId}`)"
+              - "axios.get(`${API_URL}/followed-companies`)"
+              - "axios.get(`${API_URL}/saved-companies`)" 
+              - "axios.get(`${API_URL}/companies/${companyId}/job-listings`)"
+              - "axios.get(similarCompaniesEndpoint)"
+            recommended_action: "CONVERT_TO_SERVICE"
+            has_error_handling: true
+            priority: "MEDIUM"
+
+          - filepath: "app/companies/hooks/useCompanyReviews.ts"
+            lines: [104, 191, 234, 269]
+            axios_calls:
+              - "axios.get(`${API_URL}/companies/${companyId}/reviews`)"
+              - "axios.post(`${API_URL}/companies/${companyId}/reviews`)"
+              - "axios.post(`${API_URL}/reviews/${reviewId}/helpful`)"
+              - "axios.post(`${API_URL}/reviews/${reviewId}/report`)"
+            recommended_action: "USE_FACTORY"
+            has_error_handling: true
+            priority: "MEDIUM"
+
+          - filepath: "app/companies/create/page.tsx"
+            lines: [544]
+            axios_calls:
+              - "axios.post(`${API_URL}/companies`, formDataToSend)"
+            recommended_action: "CONVERT_TO_SERVICE"
+            has_error_handling: true
+            priority: "MEDIUM"
+
+          - filepath: "app/admin/companies/create/page.tsx"
+            lines: [669]
+            axios_calls:
+              - "axios.post(`${API_URL}/admin/companies`, formDataToSend)"
+            recommended_action: "CONVERT_TO_SERVICE"
+            has_error_handling: true
+            priority: "MEDIUM"
+
+          - filepath: "app/user/candidate/create/page.tsx"
+            lines: [673, 694]
+            axios_calls:
+              - "axios.get('http://localhost:8000/api/user')"
+              - "axios.get('http://localhost:8000/api/debug/session')"
+            recommended_action: "CONVERT_TO_SERVICE"
+            has_error_handling: false
+            priority: "MEDIUM"
+
+          - filepath: "app/services/userStatusService.ts"
+            lines: [7]
+            axios_calls:
+              - "axios.create({ baseURL: API_BASE })"
+            recommended_action: "USE_FACTORY"
+            has_error_handling: false
+            priority: "MEDIUM"
+
+          - filepath: "app/services/candidate/jobApplicationApi.ts"
+            lines: [5, 10]
+            axios_calls:
+              - "axios.get(`${API_BASE}/candidates/${candidateId}/applications`)"
+              - "axios.post(`${API_BASE}/job-applications`, { ...data })"
+            recommended_action: "USE_FACTORY"
+            has_error_handling: false
+            priority: "MEDIUM"
+
+tags:
+  - name: Critical
+    description: Files that conflict with centralized error handling
+  - name: High
+    description: Files that bypass centralized error handling
+  - name: Medium  
+    description: Files that don't follow service layer pattern
+  - name: Low
+    description: Files that need enhancement but are not breaking

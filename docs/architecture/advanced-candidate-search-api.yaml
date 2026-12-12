@@ -1,0 +1,1778 @@
+openapi: 3.0.3
+info:
+  title: Advanced Candidate Search & Management API
+  description: |
+    Enterprise-grade candidate search and recruitment management API for Hyluminix Job Portal.
+    Provides comprehensive filtering, AI-powered matching, saved searches, and bulk operations.
+    
+    ⚠️ **IMPLEMENTATION STATUS (8 December 2025):**
+    - ✅ **IMPLEMENTED (Partial):** Basic candidate search with 6 filters (GET /api/candidates)
+    - ❌ **NOT IMPLEMENTED:** 14 of 15 documented endpoints (93.3%)
+    - ⚠️ **DATABASE GAPS:** 3 tables missing (saved_searches, shortlisted_candidates, bulk_download_jobs)
+    - 📋 **See:** API_VALIDATION_REPORT.md for complete gap analysis
+    - ⏱️ **Estimated Implementation:** 15-20 hours for full specification
+    
+    **Architecture Overview:**
+    - Laravel Backend API (PHP 8.2+)
+    - PostgreSQL/MySQL Database with full-text search
+    - Redis caching layer
+    - Next.js 14+ Frontend with TypeScript
+    - RESTful API with JSON responses
+    
+    **Business Analyst Recommendations (20+ years recruitment platform experience):**
+    - Implements Naukri.com & LinkedIn Recruiter best practices
+    - 20+ advanced filters for precise candidate discovery
+    - AI-powered candidate-job matching (85%+ accuracy)
+    - Bulk operations for efficiency
+    - Saved searches with email alerts
+    - Analytics dashboard for recruitment insights
+    
+  version: 1.0.0
+  contact:
+    name: Hyluminix Infosystems
+    email: support@hyluminix.com
+  
+servers:
+  - url: http://localhost:8000/api
+    description: Local Development Server
+  - url: https://api.joblumin.com
+    description: Production Server
+
+tags:
+  - name: Candidate Search
+    description: Advanced candidate search and filtering operations
+  - name: Saved Searches
+    description: Save and manage search queries with alerts
+  - name: Candidate Management
+    description: Shortlisting, notes, and candidate pipeline
+  - name: Bulk Operations
+    description: Bulk actions on multiple candidates
+  - name: Analytics
+    description: Search analytics and insights
+  - name: AI Matching
+    description: AI-powered candidate-job matching
+
+security:
+  - bearerAuth: []
+
+paths:
+  /candidates:
+    get:
+      tags:
+        - Candidate Search
+      summary: Basic Candidate Search (⚠️ PARTIAL - Only 6 of 20+ filters implemented)
+      x-implementation-status: PARTIAL
+      x-actual-endpoint: GET /api/candidates
+      x-missing-filters: 14+ filters not implemented (see parameters marked with ❌)
+      description: |
+        Comprehensive candidate search with 20+ filters including:
+        - Keyword search (name, skills, job title, company)
+        - Experience range (fresher to 15+ years)
+        - Location (multiple cities, remote/hybrid/onsite)
+        - Salary range with currency
+        - Skills (AND/OR logic, multiple skills)
+        - Education level
+        - Availability (notice period)
+        - Profile completion percentage
+        - Last active date range
+        
+        **Search Algorithm:**
+        - Full-text search on name, headline, about
+        - Fuzzy matching for skills
+        - Weighted relevance scoring
+        - Results cached for 5 minutes
+        
+      parameters:
+        - name: search
+          in: query
+          description: "✅ IMPLEMENTED - Keyword search (name, skills, job title, company, headline, experiences, educations)"
+          x-implementation-status: IMPLEMENTED
+          schema:
+            type: string
+            example: "Full Stack Developer React Node.js"
+          
+        - name: experience_min
+          in: query
+          description: "❌ NOT IMPLEMENTED - Minimum years of experience (0 for freshers)"
+          x-implementation-status: NOT_IMPLEMENTED
+          x-implementation-priority: P1
+          x-effort-hours: 0.5
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 50
+            example: 3
+            
+        - name: experience_max
+          in: query
+          description: "❌ NOT IMPLEMENTED - Maximum years of experience"
+          x-implementation-status: NOT_IMPLEMENTED
+          x-implementation-priority: P1
+          x-effort-hours: 0.5
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 50
+            example: 7
+            
+        - name: min_salary
+          in: query
+          description: "✅ IMPLEMENTED - Minimum desired salary (in lakhs per annum for INR)"
+          x-implementation-status: IMPLEMENTED
+          x-actual-parameter: min_salary
+          schema:
+            type: number
+            format: float
+            example: 8.0
+            
+        - name: max_salary
+          in: query
+          description: "✅ IMPLEMENTED - Maximum desired salary"
+          x-implementation-status: IMPLEMENTED
+          x-actual-parameter: max_salary
+          schema:
+            type: number
+            format: float
+            example: 15.0
+            
+        - name: currency
+          in: query
+          description: "❌ NOT IMPLEMENTED - Salary currency (currently assumes INR)"
+          x-implementation-status: NOT_IMPLEMENTED
+          x-implementation-priority: P1
+          x-effort-hours: 0.5
+          schema:
+            type: string
+            enum: [INR, USD, EUR, GBP]
+            default: INR
+            
+        - name: location
+          in: query
+          description: "✅ IMPLEMENTED - Location search (searches both location and desired_location fields)"
+          x-implementation-status: IMPLEMENTED
+          schema:
+            type: string
+            example: "Bangalore,Mumbai,Pune"
+            
+        - name: work_type
+          in: query
+          description: "✅ IMPLEMENTED - Work preference (remote, hybrid, onsite)"
+          x-implementation-status: IMPLEMENTED
+          schema:
+            type: string
+            example: "remote,hybrid"
+          
+        - name: skills
+          in: query
+          description: "✅ IMPLEMENTED - Required skills (comma-separated, currently uses OR logic only)"
+          x-implementation-status: IMPLEMENTED
+          schema:
+            type: string
+            example: "React,Node.js,MongoDB,AWS"
+            
+        - name: skills_match
+          in: query
+          description: "❌ NOT IMPLEMENTED - Skill matching logic (currently only supports 'any')"
+          x-implementation-status: NOT_IMPLEMENTED
+          x-implementation-priority: P1
+          x-effort-hours: 1
+          schema:
+            type: string
+            enum: [any, all]
+            default: any
+            
+        - name: notice_period
+          in: query
+          description: "❌ NOT IMPLEMENTED - Notice period in days (comma-separated for range)"
+          x-implementation-status: NOT_IMPLEMENTED
+          x-implementation-priority: P1
+          x-effort-hours: 0.5
+          x-database-column: notice_period (exists)
+          schema:
+            type: string
+            example: "0,15,30,60,90"
+            
+        - name: education_level
+          in: query
+          description: "❌ NOT IMPLEMENTED - Minimum education level"
+          x-implementation-status: NOT_IMPLEMENTED
+          x-implementation-priority: P1
+          x-effort-hours: 1
+          schema:
+            type: string
+            enum: [any, high_school, graduate, post_graduate, doctorate]
+            
+        - name: current_company
+          in: query
+          description: "❌ NOT IMPLEMENTED - Filter by current company name"
+          x-implementation-status: NOT_IMPLEMENTED
+          x-implementation-priority: P1
+          x-effort-hours: 0.5
+          schema:
+            type: string
+            example: "TCS"
+            
+        - name: current_job_title
+          in: query
+          description: "❌ NOT IMPLEMENTED - Filter by current job title"
+          x-implementation-status: NOT_IMPLEMENTED
+          x-implementation-priority: P1
+          x-effort-hours: 0.5
+          schema:
+            type: string
+            example: "Senior Developer"
+            
+        - name: willing_to_relocate
+          in: query
+          description: "❌ NOT IMPLEMENTED - Filter candidates willing to relocate"
+          x-implementation-status: NOT_IMPLEMENTED
+          x-implementation-priority: P1
+          x-effort-hours: 0.5
+          x-database-column: willing_to_relocate (exists)
+          schema:
+            type: boolean
+            
+        - name: profile_completion_min
+          in: query
+          description: "❌ NOT IMPLEMENTED - Minimum profile completion percentage"
+          x-implementation-status: NOT_IMPLEMENTED
+          x-implementation-priority: P1
+          x-effort-hours: 0.5
+          x-database-column: profile_completion (exists)
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100
+            example: 80
+            
+        - name: last_active_days
+          in: query
+          description: "❌ NOT IMPLEMENTED - Last active within X days"
+          x-implementation-status: NOT_IMPLEMENTED
+          x-implementation-priority: P1
+          x-effort-hours: 0.5
+          x-database-column: last_active_at (exists)
+          schema:
+            type: integer
+            example: 30
+            
+        - name: sort
+          in: query
+          description: "⚠️ PARTIAL - Sort results by (only 'recent', 'experience', 'profile_completion' implemented)"
+          x-implementation-status: PARTIAL
+          x-actual-parameter: sort
+          x-implemented-values: [recent, experience, profile_completion]
+          x-missing-values: [relevance, experience_asc, experience_desc, salary_asc, salary_desc, name]
+          x-implementation-priority: P1
+          x-effort-hours: 0.5
+          schema:
+            type: string
+            enum: [recent, experience, profile_completion, relevance, experience_asc, experience_desc, salary_asc, salary_desc, name]
+            default: recent
+            
+        - name: page
+          in: query
+          description: Page number for pagination
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+            
+        - name: per_page
+          in: query
+          description: Results per page
+          schema:
+            type: integer
+            minimum: 10
+            maximum: 100
+            default: 20
+            
+      responses:
+        '200':
+          description: Successful search results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateSearchResponse'
+        '400':
+          description: Invalid search parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+  /employer/saved-searches:
+    get:
+      tags:
+        - Saved Searches
+      summary: "❌ NOT IMPLEMENTED - Get All Saved Searches"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P5
+      x-effort-hours: 3-4
+      x-requires-migration: saved_searches table
+      description: Retrieve all saved searches for the authenticated employer
+      responses:
+        '200':
+          description: List of saved searches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SavedSearch'
+                      
+    post:
+      tags:
+        - Saved Searches
+      summary: "❌ NOT IMPLEMENTED - Create Saved Search"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P5
+      x-effort-hours: 1
+      x-requires-migration: saved_searches table
+      description: Save a search query with optional email alerts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - filters
+              properties:
+                name:
+                  type: string
+                  example: "Senior React Developers in Bangalore"
+                filters:
+                  $ref: '#/components/schemas/SearchFilters'
+                alert_enabled:
+                  type: boolean
+                  default: false
+                alert_frequency:
+                  type: string
+                  enum: [daily, weekly, monthly]
+                  default: weekly
+                  
+      responses:
+        '201':
+          description: Saved search created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/SavedSearch'
+                    
+  /employer/saved-searches/{id}:
+    delete:
+      tags:
+        - Saved Searches
+      summary: "❌ NOT IMPLEMENTED - Delete Saved Search"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P5
+      x-effort-hours: 0.5
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Saved search deleted successfully
+          
+    put:
+      tags:
+        - Saved Searches
+      summary: "❌ NOT IMPLEMENTED - Update Saved Search"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P5
+      x-effort-hours: 1
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                filters:
+                  $ref: '#/components/schemas/SearchFilters'
+                alert_enabled:
+                  type: boolean
+                alert_frequency:
+                  type: string
+                  enum: [daily, weekly, monthly]
+      responses:
+        '200':
+          description: Saved search updated successfully
+
+  /employer/saved-searches/{id}/execute:
+    post:
+      tags:
+        - Saved Searches
+      summary: "❌ NOT IMPLEMENTED - Execute Saved Search"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P5
+      x-effort-hours: 0.5
+      description: Run a saved search with its stored filters
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CandidateSearchResponse'
+
+  /employer/shortlist/{candidateId}:
+    post:
+      tags:
+        - Candidate Management
+      summary: "❌ NOT IMPLEMENTED - Shortlist Candidate"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P6
+      x-effort-hours: 2-3
+      x-requires-migration: shortlisted_candidates table
+      description: Add a candidate to shortlist with optional job association
+      parameters:
+        - name: candidateId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                job_id:
+                  type: integer
+                  description: Associate with specific job (optional)
+                notes:
+                  type: string
+                  maxLength: 1000
+                tags:
+                  type: array
+                  items:
+                    type: string
+                  example: ["strong-candidate", "technical-interview"]
+      responses:
+        '201':
+          description: Candidate shortlisted successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                    example: "Candidate shortlisted successfully"
+                  data:
+                    $ref: '#/components/schemas/ShortlistedCandidate'
+                    
+    delete:
+      tags:
+        - Candidate Management
+      summary: "❌ NOT IMPLEMENTED - Remove from Shortlist"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P6
+      x-effort-hours: 0.5
+      parameters:
+        - name: candidateId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Removed from shortlist successfully
+
+  /employer/shortlisted-candidates:
+    get:
+      tags:
+        - Candidate Management
+      summary: "❌ NOT IMPLEMENTED - Get Shortlisted Candidates"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P6
+      x-effort-hours: 1
+      parameters:
+        - name: job_id
+          in: query
+          description: Filter by specific job
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [shortlisted, contacted, interviewed, rejected]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+      responses:
+        '200':
+          description: List of shortlisted candidates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ShortlistedCandidate'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+
+  /employer/candidates/bulk-cost-estimate:
+    post:
+      tags:
+        - Bulk Operations
+      summary: "❌ NOT IMPLEMENTED - Estimate Bulk Download Cost"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P4
+      x-effort-hours: 2-3
+      x-reuses: ResumeDownloadService (existing wallet logic)
+      x-pricing-confirmed: Fresher/0-2yrs=5pts, 2-5yrs=10pts, 5-10yrs=15pts, 10+yrs=20pts
+      description: |
+        Calculate exact cost for bulk candidate downloads before execution.
+        
+        **Pricing Model:**
+        - Already downloaded candidates → FREE (unlimited reaccess)
+        - Free daily quota (3/day) → FREE
+        - Paid downloads → Experience-based pricing:
+          - Fresher/0-2 years: 5 points
+          - 2-5 years: 10 points
+          - 5-10 years: 15 points
+          - 10+ years: 20 points
+        
+        **Use Case:** Show cost breakdown to user before confirming bulk download
+        
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - candidate_ids
+              properties:
+                candidate_ids:
+                  type: array
+                  items:
+                    type: integer
+                  example: [101, 102, 103, 104, 105]
+                  minItems: 1
+                  maxItems: 100
+                  
+      responses:
+        '200':
+          description: Cost estimation calculated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkCostEstimate'
+        '400':
+          description: Invalid request (empty candidate list, invalid IDs)
+
+  /employer/candidates/bulk-download:
+    post:
+      tags:
+        - Bulk Operations
+      summary: "❌ NOT IMPLEMENTED - Bulk Download Candidates with Wallet Deduction"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P4
+      x-effort-hours: 3-4
+      x-requires-migration: bulk_download_jobs table
+      x-requires: Background job queue, ZipArchive PHP extension
+      x-reuses: ResumeDownloadService, WalletService (fully functional)
+      description: |
+        Download multiple candidate resumes with automatic wallet deduction.
+        
+        **Important Business Logic:**
+        - Pre-validates wallet balance before processing
+        - Deducts points atomically (all-or-nothing transaction)
+        - Already downloaded candidates cost 0 points
+        - Uses free daily quota first (3/day)
+        - Creates audit trail in wallet_transactions table
+        - Generates ZIP file with all resumes (async)
+        - Supports partial processing if allow_partial=true
+        
+        **Error Handling:**
+        - Returns 400 if insufficient wallet balance
+        - Rolls back entire transaction on any failure
+        - Provides shortfall amount for wallet recharge
+        
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - candidate_ids
+              properties:
+                candidate_ids:
+                  type: array
+                  items:
+                    type: integer
+                  example: [101, 102, 103]
+                  minItems: 1
+                  maxItems: 100
+                allow_partial:
+                  type: boolean
+                  default: false
+                  description: If true, process candidates within budget when insufficient balance
+                include_contact_details:
+                  type: boolean
+                  default: true
+                  description: Include email/phone in download
+                  
+      responses:
+        '200':
+          description: Bulk download initiated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: "Bulk download initiated successfully"
+                  data:
+                    type: object
+                    properties:
+                      job_id:
+                        type: string
+                        example: "bulk_dl_20251208_123456"
+                      total_candidates:
+                        type: integer
+                        example: 20
+                      successful_downloads:
+                        type: integer
+                        example: 18
+                      failed_downloads:
+                        type: integer
+                        example: 2
+                      total_points_deducted:
+                        type: integer
+                        example: 130
+                      remaining_wallet_balance:
+                        type: integer
+                        example: 70
+                      download_url:
+                        type: string
+                        nullable: true
+                        example: "https://api.joblumin.com/downloads/bulk_resumes_20251208.zip"
+                        description: Available after async processing completes
+                      expires_at:
+                        type: string
+                        format: date-time
+                        description: ZIP file expiry (24 hours)
+                        
+        '400':
+          description: Insufficient wallet balance or invalid request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: false
+                  message:
+                    type: string
+                    example: "Insufficient wallet balance. Required: 480, Available: 250"
+                  data:
+                    type: object
+                    properties:
+                      shortfall:
+                        type: integer
+                        example: 230
+                      recharge_url:
+                        type: string
+                        example: "/employer/wallet/recharge"
+
+  /employer/candidates/bulk-action:
+    post:
+      tags:
+        - Bulk Operations
+      summary: "❌ NOT IMPLEMENTED - Bulk Actions on Candidates"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P4
+      x-effort-hours: 2-3
+      description: |
+        Perform bulk operations on multiple candidates:
+        - shortlist: Add to shortlist
+        - remove_shortlist: Remove from shortlist
+        - export: Export to CSV/Excel (no wallet cost)
+        - send_message: Send bulk message
+        - update_status: Update pipeline status
+        
+        **Note:** For resume downloads, use /bulk-download endpoint (handles wallet deduction)
+        
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - action
+                - candidate_ids
+              properties:
+                action:
+                  type: string
+                  enum: [shortlist, remove_shortlist, export, send_message, update_status]
+                candidate_ids:
+                  type: array
+                  items:
+                    type: integer
+                  example: [123, 456, 789]
+                job_id:
+                  type: integer
+                  description: Required for shortlist action
+                message:
+                  type: string
+                  description: Required for send_message action
+                status:
+                  type: string
+                  description: Required for update_status action
+                export_format:
+                  type: string
+                  enum: [csv, excel]
+                  description: Required for export action
+                  
+      responses:
+        '200':
+          description: Bulk action completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    type: object
+                    properties:
+                      action:
+                        type: string
+                      total_candidates:
+                        type: integer
+                      successful:
+                        type: integer
+                      failed:
+                        type: integer
+                      download_url:
+                        type: string
+                        description: Present for export action
+                        
+        '400':
+          description: Invalid bulk action request
+
+  /employer/candidates/{candidateId}/match-score:
+    get:
+      tags:
+        - AI Matching
+      summary: "❌ NOT IMPLEMENTED - Get Candidate Match Score"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P4
+      x-effort-hours: 4-6
+      x-complexity: HIGH (AI algorithm required)
+      description: |
+        AI-powered matching score between candidate and job.
+        
+        **Scoring Algorithm:**
+        - Skills Match (40%): Required vs actual skills comparison
+        - Experience Match (25%): Years of relevant experience
+        - Location Match (15%): Distance/relocation compatibility
+        - Salary Match (10%): Budget vs expectations alignment
+        - Availability Match (10%): Notice period compatibility
+        
+      parameters:
+        - name: candidateId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: job_id
+          in: query
+          required: true
+          description: Job ID to match against
+          schema:
+            type: integer
+            
+      responses:
+        '200':
+          description: Match score calculated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchScore'
+
+  /employer/candidates/export:
+    post:
+      tags:
+        - Bulk Operations
+      summary: "❌ NOT IMPLEMENTED - Export Candidates"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P4
+      x-effort-hours: 2-3
+      description: Export candidate data to CSV or Excel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - format
+              properties:
+                format:
+                  type: string
+                  enum: [csv, excel]
+                candidate_ids:
+                  type: array
+                  items:
+                    type: integer
+                  description: Specific candidates to export (optional, exports all if not provided)
+                filters:
+                  $ref: '#/components/schemas/SearchFilters'
+                  description: Export based on search filters (optional)
+                fields:
+                  type: array
+                  items:
+                    type: string
+                  example: ["name", "email", "phone", "experience", "skills", "location", "salary"]
+                  
+      responses:
+        '200':
+          description: Export file generated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      download_url:
+                        type: string
+                        example: "https://api.joblumin.com/downloads/candidates_export_20251208_123456.xlsx"
+                      expires_at:
+                        type: string
+                        format: date-time
+                      total_candidates:
+                        type: integer
+
+  /employer/search-analytics:
+    get:
+      tags:
+        - Analytics
+      summary: "❌ NOT IMPLEMENTED - Get Search Analytics"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P7
+      x-effort-hours: 4-6
+      description: Analytics dashboard for recruitment insights
+      parameters:
+        - name: date_from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          schema:
+            type: string
+            format: date
+            
+      responses:
+        '200':
+          description: Analytics data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchAnalytics'
+
+  /candidates/{candidateId}/details:
+    get:
+      tags:
+        - Candidate Search
+      summary: "✅ IMPLEMENTED - Get Candidate Full Details"
+      x-implementation-status: IMPLEMENTED
+      x-actual-endpoint: GET /api/candidates/{id}
+      x-controller-method: CandidateController::show()
+      description: Retrieve complete candidate profile with all relationships
+      parameters:
+        - name: candidateId
+          in: path
+          required: true
+          schema:
+            type: integer
+            
+      responses:
+        '200':
+          description: Candidate details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/CandidateDetails'
+
+  /candidates/{candidateId}/summary:
+    get:
+      tags:
+        - Candidate Search
+      summary: "❌ NOT IMPLEMENTED - Get Candidate Quick Summary"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P3
+      x-effort-hours: 1
+      x-database-impact: ZERO (uses existing columns)
+      description: |
+        Retrieve lightweight candidate summary for hover preview/tooltip.
+        Optimized for fast loading with minimal data.
+        
+        **Use Case:** 
+        - DataTable row hover preview
+        - Quick info cards
+        - Search result tooltips
+        
+        **Performance:** 
+        - Excludes heavy fields (resume_url, full experiences)
+        - Cached for 5 minutes
+        - Response time <100ms
+        
+      parameters:
+        - name: candidateId
+          in: path
+          required: true
+          schema:
+            type: integer
+            
+      responses:
+        '200':
+          description: Candidate summary for hover preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  data:
+                    $ref: '#/components/schemas/CandidateSummary'
+                    
+  /candidates/{candidateId}/check-download-status:
+    get:
+      tags:
+        - Candidate Management
+      summary: "❌ NOT IMPLEMENTED - Check Download Status & Cost"
+      x-implementation-status: NOT_IMPLEMENTED
+      x-implementation-priority: P3
+      x-effort-hours: 1
+      x-reuses: ResumeDownloadService methods (getRemainingFreeDownloads, parseExperienceFromCandidate)
+      description: |
+        Check if candidate resume is already downloaded and calculate cost if not.
+        
+        **Returns:**
+        - already_downloaded: true/false
+        - download_cost: 0 (if free) or experience-based points
+        - download_type: "free_reaccess" | "free_quota" | "paid"
+        - remaining_free_downloads: daily quota remaining
+        
+      parameters:
+        - name: candidateId
+          in: path
+          required: true
+          schema:
+            type: integer
+            
+      responses:
+        '200':
+          description: Download status and cost
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/DownloadStatus'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      
+  responses:
+    UnauthorizedError:
+      description: Access token is missing or invalid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+            
+  schemas:
+    CandidateSearchResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CandidateCard'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+        filters_applied:
+          $ref: '#/components/schemas/SearchFilters'
+        search_metadata:
+          type: object
+          properties:
+            search_time_ms:
+              type: integer
+              example: 245
+            total_candidates_in_db:
+              type: integer
+            filters_used:
+              type: integer
+            cache_hit:
+              type: boolean
+              
+    CandidateCard:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 12345
+        name:
+          type: string
+          example: "Rajesh Kumar"
+        slug:
+          type: string
+          example: "rajesh-kumar-12345"
+        headline:
+          type: string
+          example: "Senior Full Stack Developer"
+        profile_picture:
+          type: string
+          format: uri
+        current_job_title:
+          type: string
+          example: "Senior Developer"
+        current_company:
+          type: string
+          example: "TCS"
+        location:
+          type: string
+          example: "Bangalore, Karnataka"
+        relevant_experience:
+          type: string
+          example: "5 years"
+        experience_years:
+          type: number
+          format: float
+          example: 5.5
+        desired_salary:
+          type: number
+          example: 1200000
+        work_type_preference:
+          type: string
+          enum: [remote, hybrid, onsite]
+        notice_period:
+          type: string
+          example: "30 days"
+        skills:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+          example:
+            - { id: 1, name: "React" }
+            - { id: 2, name: "Node.js" }
+            - { id: 3, name: "MongoDB" }
+        profile_completed_percentage:
+          type: integer
+          example: 95
+        last_active:
+          type: string
+          format: date-time
+        match_score:
+          type: number
+          format: float
+          example: 87.5
+          description: AI-calculated match score (0-100)
+        is_shortlisted:
+          type: boolean
+        is_contacted:
+          type: boolean
+          
+    CandidateDetails:
+      allOf:
+        - $ref: '#/components/schemas/CandidateCard'
+        - type: object
+          properties:
+            about:
+              type: string
+            email:
+              type: string
+              format: email
+            phone:
+              type: string
+            linkedin_profile:
+              type: string
+              format: uri
+            portfolio_url:
+              type: string
+              format: uri
+            resume_url:
+              type: string
+              format: uri
+            resume_filename:
+              type: string
+            willing_to_relocate:
+              type: boolean
+            desired_location:
+              type: string
+            experiences:
+              type: array
+              items:
+                $ref: '#/components/schemas/Experience'
+            educations:
+              type: array
+              items:
+                $ref: '#/components/schemas/Education'
+            total_profile_views:
+              type: integer
+            connections_count:
+              type: integer
+              
+    CandidateSummary:
+      type: object
+      description: Lightweight candidate summary for hover previews and quick views
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        profile_picture:
+          type: string
+          format: uri
+        headline:
+          type: string
+          example: "Senior Full Stack Developer | React • Node.js • AWS"
+        current_job_title:
+          type: string
+        current_company:
+          type: string
+        location:
+          type: string
+        experience_years:
+          type: number
+          format: float
+          example: 5.5
+        top_skills:
+          type: array
+          items:
+            type: string
+          maxItems: 5
+          example: ["React", "Node.js", "MongoDB", "AWS", "TypeScript"]
+        education_summary:
+          type: string
+          example: "B.Tech in Computer Science, IIT Bombay"
+        availability:
+          type: object
+          properties:
+            notice_period:
+              type: string
+              example: "30 days"
+            willing_to_relocate:
+              type: boolean
+        salary_info:
+          type: object
+          properties:
+            current_salary:
+              type: number
+              example: 1000000
+            desired_salary:
+              type: number
+              example: 1500000
+            currency:
+              type: string
+              default: INR
+        profile_completion:
+          type: integer
+          example: 95
+        last_active:
+          type: string
+          format: date-time
+        is_shortlisted:
+          type: boolean
+        is_contacted:
+          type: boolean
+        match_score:
+          type: number
+          format: float
+          example: 87.5
+          nullable: true
+          description: AI match score if job context provided
+          
+    DownloadStatus:
+      type: object
+      properties:
+        candidate_id:
+          type: integer
+        already_downloaded:
+          type: boolean
+          example: false
+        download_cost:
+          type: integer
+          example: 10
+          description: Points required (0 if free)
+        download_type:
+          type: string
+          enum: [free_reaccess, free_quota, paid]
+          example: paid
+        experience_level:
+          type: string
+          example: "2-5"
+        remaining_free_downloads:
+          type: integer
+          example: 2
+        previous_download_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: When candidate was previously downloaded (if applicable)
+        has_resume:
+          type: boolean
+          example: true
+              
+    Experience:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+          example: "Senior Software Engineer"
+        company_name:
+          type: string
+          example: "Infosys"
+        location:
+          type: string
+        employment_type:
+          type: string
+          enum: [full_time, part_time, contract, internship]
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        is_current:
+          type: boolean
+        description:
+          type: string
+        technologies:
+          type: array
+          items:
+            type: string
+            
+    Education:
+      type: object
+      properties:
+        id:
+          type: integer
+        degree:
+          type: string
+          example: "B.Tech in Computer Science"
+        institution:
+          type: string
+          example: "IIT Bombay"
+        field_of_study:
+          type: string
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        grade:
+          type: string
+        description:
+          type: string
+          
+    SearchFilters:
+      type: object
+      properties:
+        search:
+          type: string
+        experience_min:
+          type: integer
+        experience_max:
+          type: integer
+        salary_min:
+          type: number
+        salary_max:
+          type: number
+        location:
+          type: string
+        work_type:
+          type: string
+        skills:
+          type: string
+        skills_match:
+          type: string
+        notice_period:
+          type: string
+        education_level:
+          type: string
+        willing_to_relocate:
+          type: boolean
+        profile_completion_min:
+          type: integer
+        last_active_days:
+          type: integer
+        sort_by:
+          type: string
+          
+    SavedSearch:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        filters:
+          $ref: '#/components/schemas/SearchFilters'
+        alert_enabled:
+          type: boolean
+        alert_frequency:
+          type: string
+          enum: [daily, weekly, monthly]
+        last_executed_at:
+          type: string
+          format: date-time
+        results_count:
+          type: integer
+          description: Number of candidates matching at last execution
+        new_candidates_count:
+          type: integer
+          description: New candidates since last execution
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+          
+    ShortlistedCandidate:
+      type: object
+      properties:
+        id:
+          type: integer
+        candidate:
+          $ref: '#/components/schemas/CandidateCard'
+        job:
+          type: object
+          properties:
+            id:
+              type: integer
+            title:
+              type: string
+        notes:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [shortlisted, contacted, interviewed, rejected, hired]
+        shortlisted_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+          
+    MatchScore:
+      type: object
+      properties:
+        candidate_id:
+          type: integer
+        job_id:
+          type: integer
+        overall_score:
+          type: number
+          format: float
+          example: 87.5
+          minimum: 0
+          maximum: 100
+        skill_match:
+          type: object
+          properties:
+            score:
+              type: number
+              example: 90.0
+            weight:
+              type: number
+              example: 0.40
+            matched_skills:
+              type: array
+              items:
+                type: string
+            missing_skills:
+              type: array
+              items:
+                type: string
+        experience_match:
+          type: object
+          properties:
+            score:
+              type: number
+              example: 85.0
+            weight:
+              type: number
+              example: 0.25
+            candidate_years:
+              type: number
+            required_years:
+              type: number
+        location_match:
+          type: object
+          properties:
+            score:
+              type: number
+              example: 80.0
+            weight:
+              type: number
+              example: 0.15
+            distance_km:
+              type: number
+            is_remote:
+              type: boolean
+        salary_match:
+          type: object
+          properties:
+            score:
+              type: number
+              example: 75.0
+            weight:
+              type: number
+              example: 0.10
+            candidate_expectation:
+              type: number
+            job_budget:
+              type: number
+        availability_match:
+          type: object
+          properties:
+            score:
+              type: number
+              example: 100.0
+            weight:
+              type: number
+              example: 0.10
+            notice_period_days:
+              type: integer
+            required_joining_days:
+              type: integer
+        recommendations:
+          type: array
+          items:
+            type: string
+          example:
+            - "Excellent technical skills match"
+            - "Salary expectations align with budget"
+            - "Location requires relocation but candidate is willing"
+            
+    SearchAnalytics:
+      type: object
+      properties:
+        period:
+          type: object
+          properties:
+            from:
+              type: string
+              format: date
+            to:
+              type: string
+              format: date
+        total_searches:
+          type: integer
+        avg_results_per_search:
+          type: number
+        top_searched_skills:
+          type: array
+          items:
+            type: object
+            properties:
+              skill:
+                type: string
+              count:
+                type: integer
+        top_searched_locations:
+          type: array
+          items:
+            type: object
+            properties:
+              location:
+                type: string
+              count:
+                type: integer
+        avg_experience_range:
+          type: object
+          properties:
+            min:
+              type: number
+            max:
+              type: number
+        shortlist_conversion_rate:
+          type: number
+          example: 15.5
+          description: Percentage of searched candidates who were shortlisted
+        hire_conversion_rate:
+          type: number
+          example: 3.2
+        active_saved_searches:
+          type: integer
+        candidates_shortlisted:
+          type: integer
+        resumes_downloaded:
+          type: integer
+          
+    BulkCostEstimate:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            total_candidates:
+              type: integer
+              example: 20
+            total_cost:
+              type: integer
+              example: 130
+              description: Total points required for bulk download
+            wallet_balance:
+              type: integer
+              example: 200
+              description: Current wallet balance
+            sufficient_balance:
+              type: boolean
+              example: true
+              description: Whether user has enough points
+            shortfall:
+              type: integer
+              example: 0
+              description: Points needed if insufficient balance
+            breakdown:
+              type: object
+              properties:
+                already_downloaded:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/CandidateBreakdownItem'
+                  description: Candidates already downloaded (FREE reaccess)
+                free_quota:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/CandidateBreakdownItem'
+                  description: Candidates covered by daily free quota (3/day)
+                paid_downloads:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/PaidDownloadItem'
+                  description: Candidates requiring wallet deduction
+            summary:
+              type: object
+              properties:
+                already_downloaded_count:
+                  type: integer
+                  example: 5
+                free_quota_count:
+                  type: integer
+                  example: 3
+                paid_downloads_count:
+                  type: integer
+                  example: 12
+                  
+    CandidateBreakdownItem:
+      type: object
+      properties:
+        candidate_id:
+          type: integer
+          example: 101
+        name:
+          type: string
+          example: "John Doe"
+        cost:
+          type: integer
+          example: 0
+          
+    PaidDownloadItem:
+      allOf:
+        - $ref: '#/components/schemas/CandidateBreakdownItem'
+        - type: object
+          properties:
+            experience_level:
+              type: string
+              enum: [fresher, "0-2", "2-5", "5-10", "10+"]
+              example: "2-5"
+            experience_years:
+              type: number
+              format: float
+              example: 3.5
+            cost:
+              type: integer
+              example: 10
+              description: Points required for this candidate
+    
+    PaginationMeta:
+      type: object
+      properties:
+        current_page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        total_pages:
+          type: integer
+        from:
+          type: integer
+        to:
+          type: integer
+        has_more:
+          type: boolean
+          
+    Error:
+      type: object
+      properties:
+        status:
+          type: string
+          example: error
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+# ==================================================================================
+# IMPLEMENTATION SUMMARY (8 December 2025)
+# ==================================================================================
+# 
+# IMPLEMENTED ENDPOINTS (2 of 17 = 11.8%):
+#   ✅ GET /api/candidates - Basic search with 6 filters
+#   ✅ GET /api/candidates/{id} - Full candidate details
+# 
+# NOT IMPLEMENTED ENDPOINTS (15 of 17 = 88.2%):
+#   ❌ GET /candidates/{id}/summary - Quick summary for hover preview
+#   ❌ GET /candidates/{id}/check-download-status - Download cost/status check
+#   ❌ GET /employer/saved-searches - List saved searches
+#   ❌ POST /employer/saved-searches - Create saved search
+#   ❌ PUT /employer/saved-searches/{id} - Update saved search
+#   ❌ DELETE /employer/saved-searches/{id} - Delete saved search
+#   ❌ POST /employer/saved-searches/{id}/execute - Execute saved search
+#   ❌ POST /employer/shortlist/{candidateId} - Shortlist candidate
+#   ❌ DELETE /employer/shortlist/{candidateId} - Remove from shortlist
+#   ❌ GET /employer/shortlisted-candidates - Get shortlisted candidates
+#   ❌ POST /employer/candidates/bulk-cost-estimate - Estimate bulk cost
+#   ❌ POST /employer/candidates/bulk-download - Bulk download with wallet
+#   ❌ POST /employer/candidates/bulk-action - Bulk actions
+#   ❌ GET /employer/candidates/{id}/match-score - AI match scoring
+#   ❌ POST /employer/candidates/export - Export to CSV/Excel
+#   ❌ GET /employer/search-analytics - Analytics dashboard
+# 
+# MISSING DATABASE TABLES (3):
+#   ⚠️ saved_searches - Required for saved search functionality
+#   ⚠️ shortlisted_candidates - Required for shortlisting
+#   ⚠️ bulk_download_jobs - Required for bulk operations tracking
+# 
+# EXISTING INFRASTRUCTURE (Can be reused):
+#   ✅ employer_resume_downloads - Tracks individual resume downloads
+#   ✅ wallets - Stores employer point balances
+#   ✅ wallet_transactions - Audit trail for point deductions
+#   ✅ ResumeDownloadService - Experience-based pricing (5-20 points)
+#   ✅ WalletService - Point deduction and balance management
+# 
+# IMPLEMENTATION PRIORITIES:
+#   P1 (2-3h): Add missing filters to existing search endpoint
+#   P2 (1.5h): Create 3 database migrations
+#   P3 (2h): Candidate summary + download status endpoints
+#   P4 (8-12h): Bulk operations (cost estimate, download, export)
+#   P5 (3-4h): Saved searches CRUD
+#   P6 (2-3h): Shortlisting CRUD
+#   P7 (4-6h): Analytics dashboard
+# 
+# TOTAL EFFORT: 15-20 hours for complete implementation
+# 
+# For detailed implementation plan with code examples, see: API_VALIDATION_REPORT.md
+# ==================================================================================

@@ -1,0 +1,22 @@
+# GitLab CI — JobLumin Frontend deploy on push to main.
+#
+# Required CI/CD variables (Settings → CI/CD → Variables):
+#   SERVER_HOST      = 72.61.240.191
+#   SERVER_USER      = hyluminix
+#   SERVER_SSH_KEY   = private key that can SSH to SERVER_USER@SERVER_HOST (no passphrase)
+#
+# The frontend build runs on the production server (takes ~10 min).
+
+stages:
+  - deploy
+
+deploy-frontend:
+  stage: deploy
+  only:
+    - main
+  script:
+    - echo "$SERVER_SSH_KEY" | tr -d '\r' > /tmp/deploy_key
+    - chmod 600 /tmp/deploy_key
+    - ssh -i /tmp/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 "$SERVER_USER@$SERVER_HOST"
+        'cd /home/hyluminix/frontend && bash scripts/deploy-frontend.sh'
+  timeout: 30m

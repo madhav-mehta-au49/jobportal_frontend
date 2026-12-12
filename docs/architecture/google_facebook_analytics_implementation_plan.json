@@ -1,0 +1,718 @@
+{
+  "analytics_implementation_plan": {
+    "project_name": "Job Portal - Analytics Integration",
+    "description": "Implementation plan for Google Analytics 4 and Facebook Pixel/Meta Analytics integration across job portal user-facing pages only",
+    "analytics_platforms": [
+      "Google Analytics 4 (GA4)",
+      "Facebook Pixel / Meta Analytics"
+    ],
+    "implementation_phases": [
+      {
+        "phase": 1,
+        "name": "Core Analytics Setup",
+        "description": "Create configuration files and utility functions for analytics tracking",
+        "files_to_create": [
+          {
+            "file_path": "lib/analytics/config.ts",
+            "action": "create",
+            "description": "Analytics configuration file with GA4 and Facebook Pixel IDs",
+            "content_type": "TypeScript configuration"
+          },
+          {
+            "file_path": "lib/analytics/googleAnalytics.ts",
+            "action": "create",
+            "description": "Google Analytics 4 utility functions and event tracking",
+            "content_type": "TypeScript utility functions"
+          },
+          {
+            "file_path": "lib/analytics/facebookPixel.ts",
+            "action": "create",
+            "description": "Facebook Pixel utility functions and event tracking",
+            "content_type": "TypeScript utility functions"
+          },
+          {
+            "file_path": "lib/analytics/index.ts",
+            "action": "create",
+            "description": "Central export file for all analytics functions",
+            "content_type": "TypeScript exports"
+          },
+          {
+            "file_path": "components/analytics/AnalyticsProvider.tsx",
+            "action": "create",
+            "description": "React context provider for analytics initialization",
+            "content_type": "React component"
+          }
+        ]
+      },
+      {
+        "phase": 2,
+        "name": "Root Layout Integration",
+        "description": "Integrate analytics scripts and provider in the root layout",
+        "files_to_modify": [
+          {
+            "file_path": "app/layout.tsx",
+            "action": "modify",
+            "description": "Add analytics scripts to head and wrap app with AnalyticsProvider",
+            "modifications": [
+              "Add Google Analytics gtag script",
+              "Add Facebook Pixel script",
+              "Wrap children with AnalyticsProvider",
+              "Add proper SEO meta tags for analytics"
+            ]
+          }
+        ]
+      },
+      {
+        "phase": 3,
+        "name": "Public Pages Analytics Integration",
+        "description": "Add analytics tracking to all public-facing pages",
+        "files_to_modify": [
+          {
+            "file_path": "app/page.tsx",
+            "action": "modify",
+            "description": "Homepage - Track page views and hero section interactions",
+            "tracking_events": [
+              "page_view",
+              "search_jobs",
+              "browse_categories",
+              "view_featured_jobs"
+            ]
+          },
+          {
+            "file_path": "app/login/page.tsx",
+            "action": "modify",
+            "description": "Login page - Track authentication events",
+            "tracking_events": [
+              "page_view",
+              "login_attempt",
+              "login_success",
+              "login_error"
+            ]
+          },
+          {
+            "file_path": "app/signup/page.tsx",
+            "action": "modify",
+            "description": "Signup page - Track registration events",
+            "tracking_events": [
+              "page_view",
+              "signup_attempt",
+              "signup_success",
+              "signup_error"
+            ]
+          },
+          {
+            "file_path": "app/auth/forgot-password/page.tsx",
+            "action": "modify",
+            "description": "Forgot password - Track password reset events",
+            "tracking_events": [
+              "page_view",
+              "password_reset_request",
+              "password_reset_success"
+            ]
+          },
+          {
+            "file_path": "app/reset-password/page.tsx",
+            "action": "modify",
+            "description": "Reset password - Track password reset completion",
+            "tracking_events": [
+              "page_view",
+              "password_reset_complete"
+            ]
+          }
+        ]
+      },
+      {
+        "phase": 4,
+        "name": "Job-Related Pages Analytics",
+        "description": "Add comprehensive tracking to all job-related user pages",
+        "files_to_modify": [
+          {
+            "file_path": "app/user/jobs/page.tsx",
+            "action": "modify",
+            "description": "Jobs listing page - Track job browsing behavior",
+            "tracking_events": [
+              "page_view",
+              "job_search",
+              "job_filter_applied",
+              "job_view",
+              "job_save",
+              "job_apply_click"
+            ]
+          },
+          {
+            "file_path": "app/user/jobs/[jobId]/page.tsx",
+            "action": "modify",
+            "description": "Individual job detail page - Track job engagement",
+            "tracking_events": [
+              "page_view",
+              "job_detail_view",
+              "job_apply_start",
+              "job_save",
+              "job_share"
+            ]
+          },
+          {
+            "file_path": "app/user/jobs/[jobId]/[jobSlug]/page.tsx",
+            "action": "modify",
+            "description": "Job detail with slug - Track SEO-optimized job views",
+            "tracking_events": [
+              "page_view",
+              "seo_job_view",
+              "job_apply_start"
+            ]
+          },
+          {
+            "file_path": "app/user/jobs/featured/page.tsx",
+            "action": "modify",
+            "description": "Featured jobs page - Track premium job engagement",
+            "tracking_events": [
+              "page_view",
+              "featured_job_view",
+              "premium_job_click"
+            ]
+          },
+          {
+            "file_path": "app/user/jobs/apply/[jobapply]/page.tsx",
+            "action": "modify",
+            "description": "Job application page - Track application process",
+            "tracking_events": [
+              "page_view",
+              "application_start",
+              "application_submit",
+              "application_error"
+            ]
+          },
+          {
+            "file_path": "app/user/jobs/applicationStatus/page.tsx",
+            "action": "modify",
+            "description": "Application status page - Track application tracking",
+            "tracking_events": [
+              "page_view",
+              "application_status_check"
+            ]
+          }
+        ]
+      },
+      {
+        "phase": 5,
+        "name": "User Dashboard and Profile Analytics",
+        "description": "Add tracking to user dashboard and profile management pages",
+        "files_to_modify": [
+          {
+            "file_path": "app/user/dashboard/page.tsx",
+            "action": "modify",
+            "description": "User dashboard - Track user engagement and actions",
+            "tracking_events": [
+              "page_view",
+              "dashboard_action",
+              "profile_update_click",
+              "job_search_from_dashboard"
+            ]
+          },
+          {
+            "file_path": "app/dashboard/page.tsx",
+            "action": "modify",
+            "description": "General dashboard - Track user activity",
+            "tracking_events": [
+              "page_view",
+              "dashboard_navigation"
+            ]
+          },
+          {
+            "file_path": "app/employee/dashboard/page.tsx",
+            "action": "modify",
+            "description": "Employee dashboard - Track employee user activity",
+            "tracking_events": [
+              "page_view",
+              "employee_dashboard_action"
+            ]
+          }
+        ]
+      },
+      {
+        "phase": 6,
+        "name": "Candidate Profile Analytics",
+        "description": "Add tracking to candidate profile pages",
+        "files_to_modify": [
+          {
+            "file_path": "app/user/candidate/saved-jobs/page.tsx",
+            "action": "modify",
+            "description": "Saved jobs page - Track saved job interactions",
+            "tracking_events": [
+              "page_view",
+              "saved_job_view",
+              "saved_job_remove",
+              "saved_job_apply"
+            ]
+          },
+          {
+            "file_path": "app/user/candidate/create/page.tsx",
+            "action": "modify",
+            "description": "Create candidate profile - Track profile creation",
+            "tracking_events": [
+              "page_view",
+              "profile_creation_start",
+              "profile_creation_complete"
+            ]
+          },
+          {
+            "file_path": "app/user/candidate/edit/page.tsx",
+            "action": "modify",
+            "description": "Edit candidate profile - Track profile updates",
+            "tracking_events": [
+              "page_view",
+              "profile_edit_start",
+              "profile_edit_save"
+            ]
+          },
+          {
+            "file_path": "app/user/candidate/edit/[id]/page.tsx",
+            "action": "modify",
+            "description": "Edit specific candidate profile - Track profile modifications",
+            "tracking_events": [
+              "page_view",
+              "specific_profile_edit"
+            ]
+          },
+          {
+            "file_path": "app/user/candidate/[slug]/page.tsx",
+            "action": "modify",
+            "description": "Candidate profile view - Track profile views",
+            "tracking_events": [
+              "page_view",
+              "profile_view",
+              "contact_candidate"
+            ]
+          },
+          {
+            "file_path": "app/user/candidate/[slug]/edit/page.tsx",
+            "action": "modify",
+            "description": "Edit candidate profile by slug - Track profile edits",
+            "tracking_events": [
+              "page_view",
+              "profile_edit_by_slug"
+            ]
+          },
+          {
+            "file_path": "app/candidates/page.tsx",
+            "action": "modify",
+            "description": "Browse candidates page - Track candidate browsing",
+            "tracking_events": [
+              "page_view",
+              "candidate_search",
+              "candidate_filter",
+              "candidate_view"
+            ]
+          },
+          {
+            "file_path": "app/candidates/[candidateId]/[candidateSlug]/page.tsx",
+            "action": "modify",
+            "description": "Individual candidate profile - Track candidate profile views",
+            "tracking_events": [
+              "page_view",
+              "candidate_profile_view",
+              "candidate_contact"
+            ]
+          }
+        ]
+      },
+      {
+        "phase": 7,
+        "name": "Company and Employer Analytics",
+        "description": "Add tracking to company and employer pages",
+        "files_to_modify": [
+          {
+            "file_path": "app/companies/page.tsx",
+            "action": "modify",
+            "description": "Companies listing page - Track company browsing",
+            "tracking_events": [
+              "page_view",
+              "company_search",
+              "company_filter",
+              "company_view"
+            ]
+          },
+          {
+            "file_path": "app/companies/[companyId]/page.tsx",
+            "action": "modify",
+            "description": "Individual company page - Track company profile views",
+            "tracking_events": [
+              "page_view",
+              "company_profile_view",
+              "company_jobs_view"
+            ]
+          },
+          {
+            "file_path": "app/companies/create/page.tsx",
+            "action": "modify",
+            "description": "Create company profile - Track company registration",
+            "tracking_events": [
+              "page_view",
+              "company_creation_start",
+              "company_creation_complete"
+            ]
+          },
+          {
+            "file_path": "app/companies/[companyId]/edit/page.tsx",
+            "action": "modify",
+            "description": "Edit company profile - Track company updates",
+            "tracking_events": [
+              "page_view",
+              "company_edit_start",
+              "company_edit_save"
+            ]
+          },
+          {
+            "file_path": "app/companies/dashboard/page.tsx",
+            "action": "modify",
+            "description": "Company dashboard - Track company user activity",
+            "tracking_events": [
+              "page_view",
+              "company_dashboard_action"
+            ]
+          },
+          {
+            "file_path": "app/companies/applications/page.tsx",
+            "action": "modify",
+            "description": "Company applications page - Track application management",
+            "tracking_events": [
+              "page_view",
+              "application_review",
+              "application_action"
+            ]
+          },
+          {
+            "file_path": "app/companies/candidates/search/page.tsx",
+            "action": "modify",
+            "description": "Company candidate search - Track candidate sourcing",
+            "tracking_events": [
+              "page_view",
+              "candidate_search_by_company",
+              "candidate_contact_by_company"
+            ]
+          },
+          {
+            "file_path": "app/companies/candidates/[id]/page.tsx",
+            "action": "modify",
+            "description": "Company view candidate - Track candidate evaluation",
+            "tracking_events": [
+              "page_view",
+              "candidate_evaluation",
+              "candidate_shortlist"
+            ]
+          },
+          {
+            "file_path": "app/user/employer/create/page.tsx",
+            "action": "modify",
+            "description": "Create employer profile - Track employer registration",
+            "tracking_events": [
+              "page_view",
+              "employer_creation_start",
+              "employer_creation_complete"
+            ]
+          },
+          {
+            "file_path": "app/user/employer/[id]/page.tsx",
+            "action": "modify",
+            "description": "Employer profile view - Track employer profile views",
+            "tracking_events": [
+              "page_view",
+              "employer_profile_view"
+            ]
+          },
+          {
+            "file_path": "app/user/employer/[id]/edit/page.tsx",
+            "action": "modify",
+            "description": "Edit employer profile - Track employer updates",
+            "tracking_events": [
+              "page_view",
+              "employer_edit_start",
+              "employer_edit_save"
+            ]
+          }
+        ]
+      },
+      {
+        "phase": 8,
+        "name": "Content and Information Pages Analytics",
+        "description": "Add tracking to blog, info, and static content pages",
+        "files_to_modify": [
+          {
+            "file_path": "app/blog/page.tsx",
+            "action": "modify",
+            "description": "Blog listing page - Track content engagement",
+            "tracking_events": [
+              "page_view",
+              "blog_article_click",
+              "blog_category_filter"
+            ]
+          },
+          {
+            "file_path": "app/web/blog/page.tsx",
+            "action": "modify",
+            "description": "Web blog page - Track blog content views",
+            "tracking_events": [
+              "page_view",
+              "web_blog_engagement"
+            ]
+          },
+          {
+            "file_path": "app/info/page.tsx",
+            "action": "modify",
+            "description": "Info page - Track information page views",
+            "tracking_events": [
+              "page_view",
+              "info_section_view"
+            ]
+          },
+          {
+            "file_path": "app/contact/page.tsx",
+            "action": "modify",
+            "description": "Contact page - Track contact form interactions",
+            "tracking_events": [
+              "page_view",
+              "contact_form_start",
+              "contact_form_submit"
+            ]
+          },
+          {
+            "file_path": "app/business-model/page.tsx",
+            "action": "modify",
+            "description": "Business model page - Track business info views",
+            "tracking_events": [
+              "page_view",
+              "business_model_view"
+            ]
+          }
+        ]
+      },
+      {
+        "phase": 9,
+        "name": "Legal and Utility Pages Analytics",
+        "description": "Add tracking to legal and utility pages",
+        "files_to_modify": [
+          {
+            "file_path": "app/terms/page.tsx",
+            "action": "modify",
+            "description": "Terms of service - Track legal page views",
+            "tracking_events": [
+              "page_view",
+              "terms_acceptance"
+            ]
+          },
+          {
+            "file_path": "app/privacy/page.tsx",
+            "action": "modify",
+            "description": "Privacy policy - Track privacy page views",
+            "tracking_events": [
+              "page_view",
+              "privacy_policy_view"
+            ]
+          },
+          {
+            "file_path": "app/cookies/page.tsx",
+            "action": "modify",
+            "description": "Cookies policy - Track cookie policy views",
+            "tracking_events": [
+              "page_view",
+              "cookie_policy_view",
+              "cookie_consent"
+            ]
+          }
+        ]
+      },
+      {
+        "phase": 10,
+        "name": "Payment and Wallet Analytics",
+        "description": "Add tracking to payment and wallet-related pages",
+        "files_to_modify": [
+          {
+            "file_path": "app/payment/page.tsx",
+            "action": "modify",
+            "description": "Payment page - Track payment process",
+            "tracking_events": [
+              "page_view",
+              "payment_start",
+              "payment_complete",
+              "payment_error"
+            ]
+          },
+          {
+            "file_path": "app/wallet/page.tsx",
+            "action": "modify",
+            "description": "Wallet page - Track wallet interactions",
+            "tracking_events": [
+              "page_view",
+              "wallet_view",
+              "wallet_transaction"
+            ]
+          },
+          {
+            "file_path": "app/user/wallet/candidate/page.tsx",
+            "action": "modify",
+            "description": "Candidate wallet - Track candidate wallet usage",
+            "tracking_events": [
+              "page_view",
+              "candidate_wallet_view",
+              "candidate_wallet_action"
+            ]
+          },
+          {
+            "file_path": "app/user/wallet/employer/page.tsx",
+            "action": "modify",
+            "description": "Employer wallet - Track employer wallet usage",
+            "tracking_events": [
+              "page_view",
+              "employer_wallet_view",
+              "employer_wallet_action"
+            ]
+          },
+          {
+            "file_path": "app/user/wallet/purchase/page.tsx",
+            "action": "modify",
+            "description": "Wallet purchase - Track purchase transactions",
+            "tracking_events": [
+              "page_view",
+              "purchase_start",
+              "purchase_complete"
+            ]
+          },
+          {
+            "file_path": "app/user/wallet/purchase-updated/page.tsx",
+            "action": "modify",
+            "description": "Updated purchase page - Track updated purchase flow",
+            "tracking_events": [
+              "page_view",
+              "updated_purchase_flow"
+            ]
+          }
+        ]
+      },
+      {
+        "phase": 11,
+        "name": "Authentication and Session Analytics",
+        "description": "Add tracking to authentication-related pages",
+        "files_to_modify": [
+          {
+            "file_path": "app/signout/page.tsx",
+            "action": "modify",
+            "description": "Sign out page - Track logout events",
+            "tracking_events": [
+              "page_view",
+              "logout_action"
+            ]
+          },
+          {
+            "file_path": "app/auth/callback/page.tsx",
+            "action": "modify",
+            "description": "OAuth callback - Track OAuth authentication",
+            "tracking_events": [
+              "page_view",
+              "oauth_callback",
+              "oauth_success",
+              "oauth_error"
+            ]
+          },
+          {
+            "file_path": "app/saved-jobs/page.tsx",
+            "action": "modify",
+            "description": "Public saved jobs - Track saved job interactions",
+            "tracking_events": [
+              "page_view",
+              "public_saved_jobs_view"
+            ]
+          }
+        ]
+      },
+      {
+        "phase": 12,
+        "name": "Environment Configuration",
+        "description": "Set up environment variables for analytics IDs",
+        "files_to_modify": [
+          {
+            "file_path": ".env.local",
+            "action": "modify",
+            "description": "Add analytics environment variables",
+            "variables_to_add": [
+              "NEXT_PUBLIC_GA4_MEASUREMENT_ID",
+              "NEXT_PUBLIC_FACEBOOK_PIXEL_ID",
+              "NEXT_PUBLIC_ANALYTICS_ENABLED"
+            ]
+          }
+        ]
+      }
+    ],
+    "seo_considerations": [
+      {
+        "area": "Page Titles",
+        "description": "Ensure all pages have unique, descriptive titles for better analytics segmentation"
+      },
+      {
+        "area": "Meta Descriptions",
+        "description": "Add relevant meta descriptions to improve organic traffic tracking"
+      },
+      {
+        "area": "Structured Data",
+        "description": "Implement structured data for jobs, companies, and candidates to enhance search visibility"
+      },
+      {
+        "area": "Canonical URLs",
+        "description": "Set canonical URLs to prevent duplicate content issues in analytics"
+      }
+    ],
+    "tracking_events_summary": {
+      "user_engagement": [
+        "page_view",
+        "scroll_depth",
+        "time_on_page",
+        "bounce_rate"
+      ],
+      "job_related": [
+        "job_search",
+        "job_view",
+        "job_save",
+        "job_apply",
+        "job_share",
+        "application_submit"
+      ],
+      "user_actions": [
+        "login",
+        "signup",
+        "profile_create",
+        "profile_edit",
+        "logout"
+      ],
+      "business_metrics": [
+        "payment_complete",
+        "subscription_start",
+        "premium_feature_usage"
+      ],
+      "content_engagement": [
+        "blog_read",
+        "contact_form_submit",
+        "newsletter_signup"
+      ]
+    },
+    "implementation_notes": [
+      "All analytics implementations should respect user privacy and GDPR compliance",
+      "Analytics scripts should be loaded asynchronously to not impact page performance",
+      "Event tracking should be implemented with proper error handling",
+      "All tracking should be conditional based on user consent",
+      "Analytics data should be used to improve user experience, not for invasive tracking"
+    ],
+    "testing_strategy": [
+      {
+        "phase": "Development",
+        "description": "Test analytics implementation in development environment with test IDs"
+      },
+      {
+        "phase": "Staging",
+        "description": "Validate all tracking events are firing correctly in staging environment"
+      },
+      {
+        "phase": "Production",
+        "description": "Monitor analytics data flow and verify event accuracy in production"
+      }
+    ]
+  }
+}

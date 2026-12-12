@@ -1,0 +1,2027 @@
+openapi: 3.0.3
+info:
+  title: JobLumin ISR/SSR Conversion - Phase-wise Implementation Plan
+  version: 1.0.0
+  description: |
+    **Project:** Next.js ISR/SSR Conversion for Job Pages + Redis Integration
+    **Scope:** Pages from JOB_PAGES_ISR_SSR_CONVERSION_PLAN.md + Additional Discovered Pages
+    **Architecture:** 4-Layer caching (Cloudflare → Next.js ISR → Redis → MySQL)
+    **Priority:** URGENT - Critical SEO impact
+    **Total Pages:** 18 (expanded from original 6)
+    
+    **Codebase Analysis Summary:**
+    - Frontend: Next.js 15+ (App Router), TypeScript
+    - Backend: Laravel 12, PHP 8.2+
+    - Auth: httpOnly cookie-based (Sanctum)
+    - API Pattern: Controllers → Services → Models
+    - Current Cache: Database (NOT Redis yet)
+    - Environment: Docker-based local dev
+    
+    **Pages In Scope (Comprehensive List):**
+    
+    **Critical Priority 1 (SEO Impact: Highest):**
+    1. /user/jobs/[jobId]/[jobSlug] - Job Detail (837 lines, client-side) 🔴 CRITICAL
+    2. /jobs/category/[slug] - Job Categories (uses cache: no-store) 🔴 URGENT
+    3. /user/candidate/[slug] - Candidate Profiles (1670 lines, client-side) 🔴 CRITICAL
+    
+    **Critical Priority 2 (SEO Impact: High):**
+    4. /companies/[companyId] - Company Profiles (1235 lines, client-side) 🔴 URGENT
+    5. /companies - Company Directory (client-side) 🔴 URGENT
+    
+    **Blog Pages (SEO Impact: Medium-High):**
+    6. /blog/author/[slug] - Blog Authors (321 lines, client-side)
+    7. /blog/tag/[slug] - Blog Tags (293 lines, client-side)
+    
+    **Marketing Pages (SEO Impact: Medium):**
+    8. /about - About Us (527 lines)
+    9. /contact - Contact Form (465 lines)
+    10. /business-model - Business Model (594 lines)
+    11. /for-candidates - Candidate Landing (35 lines, client-side)
+    
+    **Short Links (Optimization):**
+    12. /j/[code] - Job Short Links
+    13. /co/[code] - Company Short Links
+    14. /c/[code] - Candidate Short Links
+    
+    **Legal Pages (SEO Impact: Low, but required):**
+    15. /terms - Terms of Service
+    16. /privacy-policy - Privacy Policy
+    17. /cookies - Cookie Policy
+    18. /for-employers - Employer Landing (verify only)
+
+servers:
+  - url: http://localhost:8083
+    description: Laravel Backend API (Docker)
+  - url: http://localhost:3000
+    description: Next.js Frontend (Development)
+
+tags:
+  - name: Phase 0 - Discovery
+    description: Codebase analysis and requirement validation
+  - name: Phase 1 - Redis Backend
+    description: Backend-only Redis integration (MANDATORY FIRST)
+  - name: Phase 2 - API Contracts
+    description: Backend API optimization and caching
+  - name: Phase 3 - ISR Conversion
+    description: Frontend page conversion to ISR/SSR
+  - name: Phase 4 - Testing
+    description: QA, validation, and deployment
+
+paths:
+  /phases/phase-0-discovery:
+    get:
+      tags:
+        - Phase 0 - Discovery
+      summary: Discovery and Alignment Phase
+      description: |
+        **Duration:** 2-4 hours
+        **Outcome:** Complete understanding of codebase and requirements
+        **Blockers:** MUST complete before any implementation
+        
+      x-tasks:
+        task-0.1:
+          file: "DISCOVERY_REPORT.md"
+          action: "create"
+          what: |
+            Create comprehensive codebase analysis report documenting:
+            1. Existing folder structure (already analyzed)
+            2. Current auth pattern (httpOnly cookies confirmed)
+            3. API route patterns (routes/api.php)
+            4. Service layer structure (app/Services/)
+            5. Cache configuration (currently database, Redis available but unused)
+            6. Environment variables (Redis config present in .env)
+            7. Middleware patterns (auth via cookies)
+          acceptance_criteria:
+            - Document confirms Redis server running but not utilized
+            - Document confirms no ioredis in frontend package.json
+            - Document lists all 6 pages requiring conversion
+            - Document identifies cache: 'no-store' as critical blocker
+          dependencies: []
+          
+        task-0.2:
+          file: "Multiple files"
+          action: "discover"
+          what: |
+            Verify current state of all pages in scope:
+            - app/jobs/category/[slug]/page.tsx (301 lines, uses cache: no-store)
+            - app/companies/[companyId]/page.tsx (client component)
+            - app/companies/page.tsx (client component)
+            - app/j/[code]/page.tsx (server component, partial ISR)
+            - app/co/[code]/page.tsx (server component, partial ISR)
+            - app/c/[code]/page.tsx (server component, partial ISR)
+          acceptance_criteria:
+            - Confirmed all pages exist at documented paths
+            - Identified client vs server components
+            - Documented current cache strategies (or lack thereof)
+            - Listed all API endpoints called by each page
+          dependencies: ["task-0.1"]
+          
+        task-0.3:
+          file: "jobportalbackend/.env"
+          action: "verify"
+          what: |
+            Verify Redis configuration in backend:
+            Current state found:
+            - CACHE_STORE=database (NEEDS CHANGE)
+            - REDIS_CLIENT=phpredis (OK)
+            - REDIS_HOST=redis (Docker service OK)
+            - REDIS_PORT=6379 (OK)
+            - REDIS_PASSWORD=null (OK for local dev)
+          acceptance_criteria:
+            - Redis environment variables documented
+            - Redis connection test passes (already tested successfully)
+            - Decision documented: change CACHE_STORE to redis
+          dependencies: ["task-0.1"]
+
+  /phases/phase-1-redis-backend:
+    post:
+      tags:
+        - Phase 1 - Redis Backend
+      summary: Backend-Only Redis Integration (MANDATORY FIRST)
+      description: |
+        **Duration:** 6-8 hours
+        **Priority:** CRITICAL - Must complete before ANY page conversion
+        **Security:** Redis NEVER exposed to frontend
+        
+        **CRITICAL RULE:**
+        Redis integration is BACKEND-ONLY. The frontend will NEVER connect
+        to Redis directly. All caching is managed server-side through APIs.
+        
+      x-tasks:
+        task-1.1-backend-cache-switch:
+          file: "jobportalbackend/.env"
+          action: "modify"
+          what: |
+            Switch Laravel cache driver from database to Redis:
+            
+            BEFORE:
+            CACHE_STORE=database
+            
+            AFTER:
+            CACHE_STORE=redis
+            
+            Verify Redis connection still works after change.
+          acceptance_criteria:
+            - CACHE_STORE=redis in .env
+            - php artisan tinker Cache::put('test') works
+            - php artisan config:cache runs successfully
+            - Application starts without Redis errors
+          dependencies: ["task-0.3"]
+          test_command: |
+            cd jobportalbackend
+            php artisan tinker --execute="Cache::put('test_isr', 'working', 60); echo Cache::get('test_isr');"
+          
+        task-1.2-cache-service:
+          file: "jobportalbackend/app/Services/CacheService.php"
+          action: "create"
+          what: |
+            Create centralized cache service for backend per CACHE_ARCHITECTURE_PLAN.yaml.
+            
+            Methods to implement:
+            - remember(string $key, callable $callback, ?int $ttl, ?array $tags)
+            - forgetByPattern(string $pattern): int
+            - forgetByTags(array $tags): void
+            - getStats(): array (hit rate, memory usage)
+            - warmCache(string $key, $data, int $ttl)
+            
+            Features:
+            - Tag-based cache groups
+            - Pattern-based invalidation (Redis SCAN)
+            - Hit rate tracking
+            - TTL management
+            - Graceful degradation if Redis fails
+          acceptance_criteria:
+            - Service implements all 5 methods
+            - Unit tests pass (create CacheServiceTest.php)
+            - Service logs Redis errors without crashing
+            - remember() pattern works with tags
+            - forgetByPattern() uses SCAN not KEYS
+          dependencies: ["task-1.1-backend-cache-switch"]
+          example_code: |
+            <?php
+            namespace App\Services;
+            
+            use Illuminate\Support\Facades\Cache;
+            use Illuminate\Support\Facades\Redis;
+            use Illuminate\Support\Facades\Log;
+            
+            class CacheService
+            {
+                protected int $defaultTTL = 3600;
+                
+                public function remember(string $key, callable $callback, ?int $ttl = null, ?array $tags = null)
+                {
+                    $ttl = $ttl ?? $this->defaultTTL;
+                    
+                    try {
+                        if ($tags) {
+                            return Cache::tags($tags)->remember($key, $ttl, $callback);
+                        }
+                        return Cache::remember($key, $ttl, $callback);
+                    } catch (\Exception $e) {
+                        Log::error('Cache remember failed', ['key' => $key, 'error' => $e->getMessage()]);
+                        return $callback(); // Graceful degradation
+                    }
+                }
+                
+                // ... rest of implementation
+            }
+          
+        task-1.3-cache-keys:
+          file: "jobportalbackend/app/Services/CacheKeys.php"
+          action: "create"
+          what: |
+            Create centralized cache key management class.
+            
+            Define constants for:
+            - Job category pages: api:jobs:category:{slug}
+            - Job listings: api:jobs:list:{filters_hash}
+            - Company profiles: api:companies:detail:{id}
+            - Company directory: api:companies:list:{filters_hash}
+            
+            Include helper methods:
+            - generateFilterHash(array $filters): string
+            - generateCategoryKey(string $slug): string
+            - generateJobListKey(array $filters): string
+          acceptance_criteria:
+            - All cache keys use consistent naming (api:module:type:identifier)
+            - Keys include version prefix for easy invalidation
+            - Helper methods produce stable hashes (same filters = same hash)
+            - Constants documented with TTL recommendations
+          dependencies: ["task-1.2-cache-service"]
+          example_code: |
+            <?php
+            namespace App\Services;
+            
+            class CacheKeys
+            {
+                const VERSION = 'v1';
+                
+                // Job Category Pages (30 min TTL recommended)
+                const JOBS_CATEGORY = 'api:v1:jobs:category:%s'; // %s = slug
+                
+                // Company Pages (1 hour TTL recommended)
+                const COMPANY_DETAIL = 'api:v1:companies:detail:%d'; // %d = id
+                const COMPANY_LIST = 'api:v1:companies:list:%s'; // %s = filters_hash
+                
+                public static function jobCategory(string $slug): string
+                {
+                    return sprintf(self::JOBS_CATEGORY, $slug);
+                }
+                
+                public static function generateFilterHash(array $filters): string
+                {
+                    ksort($filters);
+                    return md5(json_encode($filters));
+                }
+            }
+          
+        task-1.4-cache-middleware:
+          file: "jobportalbackend/app/Http/Middleware/CacheResponse.php"
+          action: "create"
+          what: |
+            Create response caching middleware for GET endpoints.
+            
+            Logic:
+            1. Check if request is GET and cacheable route
+            2. Generate cache key from route + params + query
+            3. Return cached response if exists
+            4. If miss, execute request and cache response
+            5. Add cache headers: Cache-Control, CDN-Cache-Control
+            6. Skip caching if user is authenticated (has cookies)
+            
+            Cacheable routes (from plan):
+            - GET /api/job-categories/slug/{slug}
+            - GET /api/jobs (with filters)
+            - GET /api/companies
+            - GET /api/companies/{id}
+          acceptance_criteria:
+            - Middleware caches only GET requests
+            - Authenticated requests bypass cache
+            - Cache headers include CDN-Cache-Control
+            - Middleware respects route-specific TTLs
+            - 404 responses cached separately (5 min)
+          dependencies: ["task-1.3-cache-keys"]
+          example_code: |
+            <?php
+            namespace App\Http\Middleware;
+            
+            use Closure;
+            use Illuminate\Http\Request;
+            use Illuminate\Support\Facades\Cache;
+            
+            class CacheResponse
+            {
+                protected array $cacheableRoutes = [
+                    'api/job-categories/slug/*' => 1800, // 30 min
+                    'api/jobs' => 1800, // 30 min
+                    'api/companies' => 3600, // 1 hour
+                    'api/companies/*' => 3600, // 1 hour
+                ];
+                
+                public function handle(Request $request, Closure $next)
+                {
+                    if ($request->method() !== 'GET' || $request->user()) {
+                        return $next($request);
+                    }
+                    
+                    $cacheKey = $this->getCacheKey($request);
+                    $ttl = $this->getTTL($request);
+                    
+                    if (!$ttl) {
+                        return $next($request);
+                    }
+                    
+                    return Cache::remember($cacheKey, $ttl, function () use ($next, $request, $ttl) {
+                        $response = $next($request);
+                        $this->addCacheHeaders($response, $ttl);
+                        return $response;
+                    });
+                }
+                
+                // ... helper methods
+            }
+          
+        task-1.5-model-observers:
+          file: "jobportalbackend/app/Observers/JobListingObserver.php"
+          action: "create"
+          what: |
+            Create model observer for automatic cache invalidation when jobs change.
+            
+            Events to handle:
+            - created: Clear job list caches, category caches
+            - updated: Clear specific job cache, related list caches
+            - deleted: Clear specific job cache, category caches
+            - restored: Clear specific job cache, category caches
+            
+            Use CacheService::forgetByTags() for bulk invalidation.
+          acceptance_criteria:
+            - Observer registered in AppServiceProvider
+            - All CRUD events trigger cache clear
+            - Uses tag-based invalidation (jobs, categories)
+            - Logs cache invalidation for debugging
+            - Gracefully handles Redis failures
+          dependencies: ["task-1.2-cache-service"]
+          example_code: |
+            <?php
+            namespace App\Observers;
+            
+            use App\Models\JobListing;
+            use App\Services\CacheService;
+            use App\Services\CacheKeys;
+            use Illuminate\Support\Facades\Log;
+            
+            class JobListingObserver
+            {
+                public function __construct(protected CacheService $cacheService)
+                {
+                }
+                
+                public function created(JobListing $job)
+                {
+                    $this->invalidateJobCaches($job);
+                }
+                
+                public function updated(JobListing $job)
+                {
+                    $this->invalidateJobCaches($job);
+                }
+                
+                public function deleted(JobListing $job)
+                {
+                    $this->invalidateJobCaches($job);
+                }
+                
+                protected function invalidateJobCaches(JobListing $job)
+                {
+                    try {
+                        // Clear specific job cache
+                        $this->cacheService->forgetByPattern(CacheKeys::jobCategory($job->category->slug ?? '*'));
+                        
+                        // Clear tag-based caches
+                        $this->cacheService->forgetByTags(['jobs', 'listings']);
+                        
+                        Log::info('Job cache invalidated', ['job_id' => $job->id]);
+                    } catch (\Exception $e) {
+                        Log::error('Cache invalidation failed', ['error' => $e->getMessage()]);
+                    }
+                }
+            }
+          
+        task-1.6-register-observer:
+          file: "jobportalbackend/app/Providers/AppServiceProvider.php"
+          action: "modify"
+          what: |
+            Register JobListingObserver in the boot() method.
+            
+            Add to boot():
+            JobListing::observe(JobListingObserver::class);
+            
+            Also register CacheService as singleton.
+          acceptance_criteria:
+            - Observer registered and fires on model events
+            - CacheService available via dependency injection
+            - Application boots without errors
+          dependencies: ["task-1.5-model-observers"]
+          
+        task-1.7-health-check:
+          file: "jobportalbackend/app/Http/Controllers/HealthController.php"
+          action: "create"
+          what: |
+            Create health check endpoint that includes Redis status.
+            
+            Endpoint: GET /api/health
+            Response:
+            {
+              "status": "healthy",
+              "services": {
+                "database": "up",
+                "redis": "up",
+                "cache_hit_rate": 0.85
+              }
+            }
+            
+            Security: Do NOT expose Redis credentials or detailed internals.
+          acceptance_criteria:
+            - Endpoint returns 200 when all services up
+            - Returns 503 if Redis down (but doesn't crash app)
+            - Response includes cache hit rate
+            - No sensitive data in response
+          dependencies: ["task-1.2-cache-service"]
+          
+        task-1.8-backend-tests:
+          file: "jobportalbackend/tests/Feature/CacheIntegrationTest.php"
+          action: "create"
+          what: |
+            Create comprehensive tests for Redis integration:
+            
+            Test cases:
+            1. Cache service stores and retrieves data
+            2. Tag-based invalidation works
+            3. Pattern-based invalidation works
+            4. Cache middleware caches GET responses
+            5. Authenticated requests bypass cache
+            6. Observer invalidates cache on model changes
+            7. Graceful degradation when Redis fails
+            8. Health check reflects Redis status
+          acceptance_criteria:
+            - All 8 test cases pass
+            - Tests use in-memory Redis (or mocked)
+            - Tests clean up after themselves
+            - php artisan test runs without errors
+          dependencies: ["task-1.1-backend-cache-switch", "task-1.2-cache-service", "task-1.4-cache-middleware", "task-1.5-model-observers", "task-1.7-health-check"]
+
+  /phases/phase-2-api-contracts:
+    post:
+      tags:
+        - Phase 2 - API Contracts
+      summary: API Optimization and Cache Integration
+      description: |
+        **Duration:** 6-8 hours (expanded from 4-6 hours)
+        **Prerequisite:** Phase 1 complete (Redis backend working)
+        **Goal:** Optimize existing APIs + add caching for new endpoints
+        **New endpoints:** Job detail, Candidate profile, Blog author/tag
+        
+      x-tasks:
+        task-2.1-job-detail-api:
+          file: "jobportalbackend/app/Http/Controllers/JobListingController.php"
+          action: "modify"
+          what: |
+            Optimize endpoint: GET /api/jobs/{id}
+            
+            This is critical for job detail page ISR.
+            
+            Add caching via CacheService:
+            - Cache key: CacheKeys::JOB_DETAIL($id)
+            - TTL: 1800 seconds (30 min)
+            - Tags: ['jobs', 'detail']
+            
+            Ensure response includes:
+            - Full job details
+            - Company information (nested)
+            - Similar jobs (optional, for performance)
+            - Application count (if public)
+            
+            Add cache headers:
+            - Cache-Control: public, max-age=1800
+            - CDN-Cache-Control: public, max-age=1800
+          acceptance_criteria:
+            - Endpoint returns cached response on second call
+            - Response includes all data needed for ISR
+            - Cache cleared when job updated/deleted
+            - Response time < 50ms (cached)
+          dependencies: ["task-1.8-backend-tests"]
+          
+        task-2.2-candidate-profile-api:
+          file: "jobportalbackend/app/Http/Controllers/CandidateController.php"
+          action: "modify"
+          what: |
+            Optimize endpoint: GET /api/candidates/slug/{slug}
+            
+            CRITICAL: Respect privacy settings!
+            
+            Add caching for PUBLIC profiles only:
+            - Cache key: CacheKeys::CANDIDATE_PROFILE($slug)
+            - TTL: 3600 seconds (1 hour)
+            - Tags: ['candidates', 'profiles']
+            - Do NOT cache private profiles
+            
+            Response must include:
+            - Profile visibility setting (public/private)
+            - If private, return 403 or minimal data
+            - If public, return full profile + experience + education
+          acceptance_criteria:
+            - Public profiles cached
+            - Private profiles NOT cached
+            - Privacy settings enforced
+            - Cache cleared when profile updated
+          dependencies: ["task-2.1-job-detail-api"]
+          
+        task-2.3-blog-author-tag-api:
+          file: "jobportalbackend/app/Http/Controllers/Api/BlogController.php"
+          action: "modify"
+          what: |
+            Optimize endpoints:
+            - GET /api/blog/author/{slug}
+            - GET /api/blog/tag/{slug}
+            
+            Add caching:
+            - TTL: 1800 seconds (30 min)
+            - Tags: ['blog', 'authors'] or ['blog', 'tags']
+            
+            Response includes:
+            - Author/tag details
+            - Post count
+            - Posts list with pagination
+          acceptance_criteria:
+            - Both endpoints cached
+            - Cache cleared when posts updated
+            - Pagination works with caching
+          dependencies: ["task-2.2-candidate-profile-api"]
+          
+        task-2.4-job-category-api:
+          file: "jobportalbackend/app/Http/Controllers/JobCategoryController.php"
+          action: "modify"
+          what: |
+            Optimize existing endpoint: GET /api/job-categories/slug/{slug}
+            
+            Add caching via CacheService:
+            - Cache key: CacheKeys::jobCategory($slug)
+            - TTL: 1800 seconds (30 min)
+            - Tags: ['categories', 'jobs']
+            
+            Ensure response includes:
+            - Category details (id, name, slug, description)
+            - Job count for the category
+            - Related categories (for SEO)
+            
+            Add cache headers:
+            - Cache-Control: public, max-age=1800
+            - CDN-Cache-Control: public, max-age=1800
+          acceptance_criteria:
+            - Endpoint returns cached response on second call
+            - Response format unchanged (backward compatible)
+            - Cache headers present in response
+            - Observer clears cache when category updated
+        task-2.4-job-category-api:
+          file: "jobportalbackend/app/Http/Controllers/JobCategoryController.php"
+          action: "modify"
+          what: |
+            Optimize existing endpoint: GET /api/job-categories/slug/{slug}
+            
+            Add caching via CacheService:
+            - Cache key: CacheKeys::jobCategory($slug)
+            - TTL: 1800 seconds (30 min)
+            - Tags: ['categories', 'jobs']
+            
+            Ensure response includes:
+            - Category details (id, name, slug, description)
+            - Job count for the category
+            - Related categories (for SEO)
+            
+            Add cache headers:
+            - Cache-Control: public, max-age=1800
+            - CDN-Cache-Control: public, max-age=1800
+          acceptance_criteria:
+            - Endpoint returns cached response on second call
+            - Response format unchanged (backward compatible)
+            - Cache headers present in response
+            - Observer clears cache when category updated
+          dependencies: ["task-2.3-blog-author-tag-api"]
+          
+        task-2.5-jobs-listing-api:
+          file: "jobportalbackend/app/Http/Controllers/JobListingController.php"
+          action: "modify"
+          what: |
+            Optimize: GET /api/jobs?category_id={id}&status=active&per_page=20
+            
+            Current implementation exists, add caching:
+            - Generate cache key from filters: CacheKeys::generateFilterHash()
+            - Cache full response including meta (pagination)
+            - TTL: 1800 seconds (30 min)
+            - Tags: ['jobs', 'listings']
+            
+            Ensure filters work:
+            - category_id, status, location, job_type
+            - Pagination (page, per_page)
+            - Sorting (sort_by, sort_order)
+          acceptance_criteria:
+            - Same filters = same cache key
+            - Different filters = different cache key
+            - Pagination doesn't break caching
+            - Cache cleared when job created/updated/deleted
+          dependencies: ["task-2.5-jobs-listing-api"]
+          
+        task-2.6-company-detail-api:
+          file: "jobportalbackend/app/Http/Controllers/CompanyController.php"
+          action: "modify"
+          what: |
+            Optimize: GET /api/companies/{id}
+            
+            Add caching:
+            - Cache key: CacheKeys::COMPANY_DETAIL
+            - TTL: 3600 seconds (1 hour)
+            - Tags: ['companies', 'profiles']
+            
+            Response should include:
+            - Company details
+            - Active job count
+            - Review stats (average rating, count)
+            - Company logo/images
+            
+            Skip cache if user authenticated (for personalized data).
+          acceptance_criteria:
+            - Public access returns cached response
+            - Authenticated users get fresh data
+            - Cache cleared when company updated
+            - Response includes all required fields for ISR
+          dependencies: ["task-2.5-jobs-listing-api"]
+          
+        task-2.7-company-list-api:
+          file: "jobportalbackend/app/Http/Controllers/CompanyController.php"
+          action: "modify"
+          what: |
+            Optimize: GET /api/companies (list endpoint)
+            
+            Add caching with filters:
+            - Cache key based on filters hash
+            - TTL: 3600 seconds (1 hour)
+            - Tags: ['companies', 'directory']
+            
+            Support filters:
+            - location, industry, size
+            - Pagination (page, per_page)
+            - Search query
+          acceptance_criteria:
+            - Filtered results cached correctly
+            - Search queries cached separately
+            - Cache cleared when company created/updated
+          dependencies: ["task-2.6-company-detail-api"]
+          
+        task-2.8-shortlink-api:
+          file: "jobportalbackend/app/Http/Controllers/ShortLinkController.php"
+          action: "verify"
+          what: |
+            Verify existing: GET /api/share/shortlink/{code}/stats
+            
+            Check current caching behavior:
+            - Confirm metadata cached (for social sharing)
+            - Redirect target should be fresh (low TTL)
+            
+            If not cached, add:
+            - Metadata cache: 3600 seconds
+            - Stats call: 60 seconds (short TTL for click tracking)
+          acceptance_criteria:
+            - Metadata returns quickly (cached)
+            - Redirect target is current (short cache)
+            - Stats increment correctly
+          dependencies: ["task-2.7-company-list-api"]
+
+  /phases/phase-3-isr-conversion:
+    post:
+      tags:
+        - Phase 3 - ISR Conversion
+      summary: Frontend ISR/SSR Conversion - ALL PUBLIC PAGES (NO Redis Client)
+      description: |
+        **Duration:** 30-38 hours (expanded from 12-16 hours)
+        **Prerequisite:** Phase 2 complete (APIs cached)
+        **Security:** Frontend NEVER connects to Redis
+        **Total Pages:** 18 (expanded from 6)
+        
+        All caching is handled by:
+        1. Next.js ISR (revalidate prop)
+        2. Backend API caching (from Phase 2)
+        3. CDN/Cloudflare edge caching (Phase 4)
+        
+      x-critical-tasks:
+        task-3.1-job-detail-isr:
+          file: "nextdashboard/app/user/jobs/[jobId]/[jobSlug]/page.tsx"
+          action: "modify"
+          priority: "CRITICAL - HIGHEST SEO PRIORITY"
+          what: |
+            Convert 837-line client component to RSC + ISR.
+            
+            THIS IS THE MOST IMPORTANT SEO PAGE - Job listings should be indexed by Google.
+            
+            Current issues:
+            - 'use client' (line 1) - NO server-side rendering
+            - NO generateMetadata() - missing all SEO tags
+            - NO structured data (JobPosting schema)
+            - NO OpenGraph tags for social sharing
+            
+            Strategy:
+            1. Create NEW page.tsx as SERVER component
+            2. Move current code to JobDetailClient.tsx
+            3. Fetch job data server-side with ISR
+            4. Add generateMetadata() with full SEO tags
+            5. Add JobPosting structured data
+            6. Add generateStaticParams() for top 100 active jobs
+            7. Add revalidate = 1800 (30 min)
+            
+            Data to pass to client:
+            - initialJob (job details)
+            - applicationStatus (if authenticated)
+            - similarJobs (for sidebar)
+          acceptance_criteria:
+            - Server component generates full HTML
+            - Metadata includes title, description, OG tags
+            - JobPosting schema validates (schema.org)
+            - Social sharing works (Twitter, LinkedIn)
+            - Client features work (apply, save, share)
+            - ISR caching active (30 min revalidation)
+            - No hydration errors
+          dependencies: ["task-2.2-jobs-listing-api"]
+          complexity: "VERY HIGH - largest client component conversion"
+          example_code: |
+            // NEW: app/user/jobs/[jobId]/[jobSlug]/page.tsx (SERVER COMPONENT)
+            import { Metadata } from 'next';
+            import { notFound } from 'next/navigation';
+            import JobDetailClient from './JobDetailClient';
+            
+            export const revalidate = 1800; // 30 minutes ISR
+            
+            export async function generateStaticParams() {
+              const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+              const response = await fetch(`${apiUrl}/jobs?status=active&per_page=100`, {
+                next: { revalidate: 3600 }
+              });
+              
+              if (!response.ok) return [];
+              
+              const data = await response.json();
+              return data.data?.data?.map((job: any) => ({
+                jobId: job.id.toString(),
+                jobSlug: job.title.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+              })) || [];
+            }
+            
+            async function getJobById(jobId: string) {
+              const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+              const response = await fetch(`${apiUrl}/jobs/${jobId}`, {
+                next: { revalidate: 1800 }
+              });
+              
+              if (!response.ok) return null;
+              const data = await response.json();
+              return data.data || null;
+            }
+            
+            export async function generateMetadata({ params }: any): Promise<Metadata> {
+              const { jobId } = await params;
+              const job = await getJobById(jobId);
+              
+              if (!job) return { title: 'Job Not Found' };
+              
+              const title = `${job.title} at ${job.company?.name || 'Company'} | JobLumin`;
+              const description = job.description?.replace(/<[^>]*>/g, '').substring(0, 160) || 
+                `Apply for ${job.title} position at ${job.company?.name}`;
+              
+              return {
+                title,
+                description,
+                openGraph: {
+                  title,
+                  description,
+                  type: 'website',
+                  images: job.company?.logo ? [job.company.logo] : [],
+                },
+                twitter: {
+                  card: 'summary_large_image',
+                  title,
+                  description,
+                },
+                alternates: {
+                  canonical: `https://joblumin.com/user/jobs/${jobId}/${job.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+                },
+              };
+            }
+            
+            export default async function JobDetailPage({ params }: any) {
+              const { jobId } = await params;
+              const job = await getJobById(jobId);
+              
+              if (!job) notFound();
+              
+              // Fetch similar jobs server-side
+              const similarJobs = await fetch(
+                `${process.env.NEXT_PUBLIC_API_URL}/jobs?category_id=${job.category_id}&per_page=5`,
+                { next: { revalidate: 1800 } }
+              ).then(r => r.ok ? r.json() : { data: { data: [] } });
+              
+              return (
+                <>
+                  <JobDetailClient 
+                    initialJob={job} 
+                    similarJobs={similarJobs.data?.data || []}
+                  />
+                  
+                  {/* JobPosting Structured Data */}
+                  <script
+                    type="application/ld+json"
+                    dangerouslySetInnerHTML={{
+                      __html: JSON.stringify({
+                        '@context': 'https://schema.org',
+                        '@type': 'JobPosting',
+                        title: job.title,
+                        description: job.description,
+                        datePosted: job.created_at,
+                        validThrough: job.application_deadline,
+                        employmentType: job.job_type?.toUpperCase().replace('-', '_'),
+                        hiringOrganization: {
+                          '@type': 'Organization',
+                          name: job.company?.name,
+                          sameAs: job.company?.website,
+                          logo: job.company?.logo,
+                        },
+                        jobLocation: {
+                          '@type': 'Place',
+                          address: {
+                            '@type': 'PostalAddress',
+                            addressLocality: job.location,
+                            addressCountry: 'IN',
+                          },
+                        },
+                        baseSalary: job.salary_min && job.salary_max ? {
+                          '@type': 'MonetaryAmount',
+                          currency: job.salary_currency || 'INR',
+                          value: {
+                            '@type': 'QuantitativeValue',
+                            minValue: job.salary_min,
+                            maxValue: job.salary_max,
+                            unitText: 'YEAR',
+                          },
+                        } : undefined,
+                      }),
+                    }}
+                  />
+                </>
+              );
+            }
+            
+            // RENAME EXISTING: app/user/jobs/[jobId]/[jobSlug]/JobDetailClient.tsx
+            'use client';
+            
+            interface JobDetailClientProps {
+              initialJob: any;
+              similarJobs: any[];
+            }
+            
+            export default function JobDetailClient({ initialJob, similarJobs }: JobDetailClientProps) {
+              const [job] = useState(initialJob);
+              // ... rest of existing client logic
+            }
+          
+        task-3.2-candidate-profile-isr:
+          file: "nextdashboard/app/user/candidate/[slug]/page.tsx"
+          action: "modify"
+          priority: "CRITICAL"
+          what: |
+            Convert 1670-line client component to RSC + ISR with privacy controls.
+            
+            Current issues:
+            - 'use client' (line 1) - NO server-side rendering
+            - NO generateMetadata() - missing SEO
+            - NO Person schema for structured data
+            - Candidate profiles not indexed
+            
+            PRIVACY CONSIDERATIONS:
+            - Only index public profiles
+            - Add robots: noindex for private profiles
+            - Respect candidate privacy settings
+            - Cache only public data
+            - Show "Profile Private" for non-public profiles
+            
+            Strategy:
+            1. Create NEW page.tsx as SERVER component
+            2. Check profile visibility server-side
+            3. Add generateMetadata() with privacy checks
+            4. Add Person/ProfilePage structured data
+            5. Move current to CandidateProfileClient.tsx
+            6. Add revalidate = 3600 (1 hour)
+          acceptance_criteria:
+            - Public profiles render server-side
+            - Private profiles return noindex meta
+            - Person schema validates
+            - Profile privacy respected
+            - Social sharing works for public profiles
+            - ISR caching active
+          dependencies: ["task-2.6-company-detail-api", "task-3.1-job-detail-isr"]
+          complexity: "VERY HIGH - 1670 lines + privacy logic"
+          
+        task-3.3-job-category-isr:
+          file: "nextdashboard/app/jobs/category/[slug]/page.tsx"
+          action: "modify"
+          what: |
+            Convert from cache: 'no-store' to ISR.
+            
+            Changes:
+            1. Add: export const revalidate = 1800; (30 min)
+            2. Replace cache: 'no-store' with next: { revalidate: 1800 }
+            3. Add generateStaticParams() for top 50 categories
+            4. Keep existing generateMetadata() (already good)
+            5. Add stale-while-revalidate in fetch options
+            
+            BEFORE (line 19):
+            cache: 'no-store'
+            
+            AFTER:
+            next: { revalidate: 1800 }
+          acceptance_criteria:
+            - npm run build succeeds
+            - Static params generated for top categories
+            - Pages render server-side (view source shows HTML)
+            - Metadata preserved
+            - SEO structured data intact
+          dependencies: ["task-2.2-jobs-listing-api"]
+          example_code: |
+            // Add at top of file
+            export const revalidate = 1800; // 30 minutes ISR
+            
+            // Add generateStaticParams
+            export async function generateStaticParams() {
+              const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+              
+              try {
+                const response = await fetch(`${apiUrl}/job-categories?per_page=50`, {
+                  next: { revalidate: 3600 }
+                });
+                
+                if (!response.ok) return [];
+                
+                const data = await response.json();
+                return data.data?.map((cat: any) => ({
+                  slug: cat.slug,
+                })) || [];
+              } catch (error) {
+                console.error('Error generating static params:', error);
+                return [];
+              }
+            }
+            
+            // In getCategoryBySlug function (line 19)
+            const response = await fetch(`${apiUrl}/job-categories/slug/${slug}`, {
+              next: { revalidate: 1800 } // CHANGED from cache: 'no-store'
+            });
+            
+            // In getJobsByCategory function (line 40)
+            const response = await fetch(
+              `${apiUrl}/jobs?category_id=${categoryId}&status=active&per_page=20&page=${page}`,
+              { next: { revalidate: 1800 } } // CHANGED from cache: 'no-store'
+            );
+        task-3.3-job-category-isr:
+          file: "nextdashboard/app/jobs/category/[slug]/page.tsx"
+          action: "modify"
+          priority: "URGENT"
+          what: |
+            Convert from cache: 'no-store' to ISR.
+            
+            Changes:
+            1. Add: export const revalidate = 1800; (30 min)
+            2. Replace cache: 'no-store' with next: { revalidate: 1800 }
+            3. Add generateStaticParams() for top 50 categories
+            4. Keep existing generateMetadata() (already good)
+            5. Add stale-while-revalidate in fetch options
+            
+            BEFORE (line 19):
+            cache: 'no-store'
+            
+            AFTER:
+            next: { revalidate: 1800 }
+          acceptance_criteria:
+            - npm run build succeeds
+            - Static params generated for top categories
+            - Pages render server-side (view source shows HTML)
+            - Metadata preserved
+            - SEO structured data intact
+          dependencies: ["task-2.2-jobs-listing-api"]
+          complexity: "MEDIUM - simple conversion"
+          example_code: |
+            // Add at top of file
+            export const revalidate = 1800; // 30 minutes ISR
+            
+            // Add generateStaticParams
+            export async function generateStaticParams() {
+              const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+              
+              try {
+                const response = await fetch(`${apiUrl}/job-categories?per_page=50`, {
+                  next: { revalidate: 3600 }
+                });
+                
+                if (!response.ok) return [];
+                
+                const data = await response.json();
+                return data.data?.map((cat: any) => ({
+                  slug: cat.slug,
+                })) || [];
+              } catch (error) {
+                console.error('Error generating static params:', error);
+                return [];
+              }
+            }
+            
+            // In getCategoryBySlug function (line 19)
+            const response = await fetch(`${apiUrl}/job-categories/slug/${slug}`, {
+              next: { revalidate: 1800 } // CHANGED from cache: 'no-store'
+            });
+            
+            // In getJobsByCategory function (line 40)
+            const response = await fetch(
+              `${apiUrl}/jobs?category_id=${categoryId}&status=active&per_page=20&page=${page}`,
+              { next: { revalidate: 1800 } } // CHANGED from cache: 'no-store'
+            );
+          
+        task-3.4-companies-page-split:
+          file: "nextdashboard/app/companies/page.tsx"
+          action: "modify"
+          priority: "URGENT"
+          what: |
+            Convert client component to server component + client child.
+            
+            Current: 'use client' with hooks (useState, useEffect)
+            
+            Strategy:
+            1. Create new page.tsx as SERVER component
+            2. Move current code to CompanyDirectoryClient.tsx
+            3. Fetch data server-side in page.tsx
+            4. Pass initialData as props to CompanyDirectoryClient
+            5. Add generateMetadata() for SEO
+            6. Add revalidate = 3600 (1 hour)
+            
+            This allows:
+            - Server-side rendering (SEO)
+            - Cached data from backend
+            - Client-side interactivity (filters, search)
+          acceptance_criteria:
+            - Page renders server-side
+            - Metadata generated
+            - Client features work (filters, pagination)
+            - No hydration errors
+            - ISR caching active
+          dependencies: ["task-2.7-company-list-api", "task-3.3-job-category-isr"]
+          complexity: "HIGH"
+          
+        task-3.5-company-profile-split:
+          file: "nextdashboard/app/companies/[companyId]/page.tsx"
+          action: "modify"
+          priority: "URGENT"
+          what: |
+            Convert 1235-line client component to hybrid RSC + client.
+            
+            Current: Full client component
+            
+            Strategy:
+            1. Create new page.tsx as SERVER component
+            2. Extract client-only features to separate components:
+               - CompanyReviews (already exists)
+               - ShareButton (interactive)
+               - ConnectButton (interactive)
+               - TabNavigation (interactive)
+            3. Fetch company data server-side
+            4. Pass initialCompany as prop
+            5. Add generateMetadata()
+            6. Add revalidate = 3600 (1 hour)
+            7. Add Organization structured data
+            
+            This is COMPLEX - large refactor.
+          acceptance_criteria:
+            - Server component fetches data
+            - Metadata generated with company details
+            - Client features work (tabs, reviews, connect)
+            - Auth state handled correctly
+            - ISR caching active
+            - No hydration mismatches
+          dependencies: ["task-2.6-company-detail-api", "task-3.4-companies-page-split"]
+          complexity: "VERY HIGH"
+          
+        task-3.6-blog-author-isr:
+          file: "nextdashboard/app/blog/author/[slug]/page.tsx"
+          action: "modify"
+          priority: "HIGH"
+          what: |
+            Convert 321-line client component to ISR.
+            
+            Current: 'use client' with useState/useEffect (line 1-3)
+            
+            Strategy:
+            1. Remove 'use client'
+            2. Convert to async server component
+            3. Fetch author and posts server-side
+            4. Add generateMetadata()
+            5. Add generateStaticParams() for top authors
+            6. Add revalidate = 1800 (30 min)
+            7. Keep pagination as client component if needed
+          acceptance_criteria:
+            - Server-side rendering works
+            - Author metadata generated
+            - Posts list cached
+            - ISR revalidation works
+          dependencies: ["task-3.5-company-profile-split"]
+          complexity: "MEDIUM"
+          
+        task-3.7-blog-tag-isr:
+          file: "nextdashboard/app/blog/tag/[slug]/page.tsx"
+          action: "modify"
+          priority: "HIGH"
+          what: |
+            Convert 293-line client component to ISR.
+            
+            Same strategy as blog author pages:
+            1. Remove 'use client'
+            2. Convert to async server component
+            3. Fetch tag and posts server-side
+            4. Add generateMetadata()
+            5. Add generateStaticParams() for popular tags
+            6. Add revalidate = 1800 (30 min)
+          acceptance_criteria:
+            - Server-side rendering works
+            - Tag metadata generated
+            - Posts list cached
+            - ISR revalidation works
+          dependencies: ["task-3.6-blog-author-isr"]
+          complexity: "MEDIUM"
+          
+        task-3.8-about-page-static:
+          file: "nextdashboard/app/about/page.tsx"
+          action: "modify"
+          priority: "MEDIUM"
+          what: |
+            Verify and optimize 527-line about page.
+            
+            Current state: Server component (needs verification)
+            
+            Actions:
+            1. Verify it's NOT 'use client'
+            2. If server component, add metadata
+            3. If client component, convert to static
+            4. Remove any unnecessary hooks
+            5. Add structured data (Organization schema)
+          acceptance_criteria:
+            - Static or server component (no client)
+            - Metadata complete
+            - No hooks if static
+            - Organization schema added
+          dependencies: ["task-3.7-blog-tag-isr"]
+          complexity: "LOW-MEDIUM"
+          
+        task-3.9-contact-page-hybrid:
+          file: "nextdashboard/app/contact/page.tsx"
+          action: "modify"
+          priority: "MEDIUM"
+          what: |
+            Convert 465-line contact page to SSR + client form.
+            
+            Current: Server component with form
+            
+            Strategy:
+            1. Keep server component wrapper
+            2. Extract form to ContactFormClient.tsx
+            3. Add generateMetadata()
+            4. Add LocalBusiness structured data
+            5. Server component handles static content
+            6. Client component handles form state/submission
+          acceptance_criteria:
+            - Server-side rendered page
+            - Form works (client-side)
+            - Metadata complete
+            - LocalBusiness schema added
+          dependencies: ["task-3.8-about-page-static"]
+          complexity: "MEDIUM"
+          
+        task-3.10-marketing-pages-static:
+          files:
+            - "nextdashboard/app/business-model/page.tsx"
+            - "nextdashboard/app/for-candidates/page.tsx"
+          action: "modify"
+          priority: "LOW-MEDIUM"
+          what: |
+            Convert marketing pages to static exports.
+            
+            For business-model (594 lines):
+            - Verify/convert to server component
+            - Add metadata
+            - Remove client-side logic if any
+            
+            For for-candidates (35 lines, has 'use client'):
+            - Remove 'use client'
+            - Add metadata
+            - Ensure fully static
+          acceptance_criteria:
+            - No 'use client' directive
+            - Metadata added
+            - Static content only
+          dependencies: ["task-3.9-contact-page-hybrid"]
+          complexity: "LOW"
+          
+        task-3.11-legal-pages-verify:
+          files:
+            - "nextdashboard/app/terms/page.tsx"
+            - "nextdashboard/app/privacy-policy/page.tsx"
+            - "nextdashboard/app/cookies/page.tsx"
+          action: "verify and modify"
+          priority: "LOW"
+          what: |
+            Verify legal pages are server components with metadata.
+            
+            For each page:
+            1. Verify NOT 'use client'
+            2. Add metadata if missing
+            3. Ensure static content
+            4. Add canonical URLs
+          acceptance_criteria:
+            - All server components
+            - Metadata present
+            - No client-side logic
+          dependencies: ["task-3.10-marketing-pages-static"]
+          complexity: "LOW"
+          
+        task-3.12-shortlinks-redirect:
+          file: "nextdashboard/app/j/[code]/page.tsx"
+          action: "modify"
+          what: |
+            Replace client-side redirect with server-side redirect().
+            
+            Current (line 85): Uses router.push() client-side
+            
+            Change to: Use Next.js redirect() function (server-side 307)
+            
+            Keep metadata caching (already good at line 18).
+          acceptance_criteria:
+            - Server-side redirect (307 status)
+            - Metadata still cached for social sharing
+            - No JavaScript required for redirect
+            - Redirect happens server-side
+          dependencies: ["task-2.8-shortlink-api", "task-3.11-legal-pages-verify"]
+          complexity: "LOW"
+          
+        task-3.13-shortlinks-company:
+          file: "nextdashboard/app/co/[code]/page.tsx"
+          action: "modify"
+          what: "Same changes as task-3.12 but for company short links"
+          acceptance_criteria: "Same as task-3.12"
+          dependencies: ["task-3.12-shortlinks-redirect"]
+          complexity: "LOW"
+          
+        task-3.14-shortlinks-candidate:
+          file: "nextdashboard/app/c/[code]/page.tsx"
+          action: "modify"
+          what: "Same changes as task-3.12 but for candidate short links"
+          acceptance_criteria: "Same as task-3.12"
+          dependencies: ["task-3.13-shortlinks-company"]
+          complexity: "LOW"
+          
+        task-3.15-middleware-cache-headers:
+          file: "nextdashboard/app/companies/page.tsx"
+          action: "modify"
+          what: |
+            Convert client component to server component + client child.
+            
+            Current: 'use client' with hooks (useState, useEffect)
+            
+            Strategy:
+            1. Create new page.tsx as SERVER component
+            2. Move current code to CompanyDirectoryClient.tsx
+            3. Fetch data server-side in page.tsx
+            4. Pass initialData as props to CompanyDirectoryClient
+            5. Add generateMetadata() for SEO
+            6. Add revalidate = 3600 (1 hour)
+            
+            This allows:
+            - Server-side rendering (SEO)
+            - Cached data from backend
+            - Client-side interactivity (filters, search)
+          acceptance_criteria:
+            - Page renders server-side
+            - Metadata generated
+            - Client features work (filters, pagination)
+            - No hydration errors
+            - ISR caching active
+          dependencies: ["task-2.4-company-list-api", "task-3.1-job-category-isr"]
+          example_code: |
+            // NEW: app/companies/page.tsx (SERVER COMPONENT)
+            import { Metadata } from 'next';
+            import CompanyDirectoryClient from './CompanyDirectoryClient';
+            
+            export const revalidate = 3600; // 1 hour
+            
+            export const metadata: Metadata = {
+              title: 'Top Companies Hiring | JobLumin Company Directory',
+              description: 'Browse top companies hiring on JobLumin.',
+              alternates: {
+                canonical: 'https://joblumin.com/companies',
+              },
+            };
+            
+            async function getCompanies() {
+              const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+              const response = await fetch(`${apiUrl}/companies?per_page=20`, {
+                next: { revalidate: 3600 }
+              });
+              
+              if (!response.ok) return { companies: [], meta: null };
+              const data = await response.json();
+              return {
+                companies: data.data?.data || [],
+                meta: data.data?.meta || null,
+              };
+            }
+            
+            export default async function CompaniesPage({ searchParams }: any) {
+              const initialData = await getCompanies();
+              return <CompanyDirectoryClient initialData={initialData} />;
+            }
+            
+            // RENAME EXISTING: app/companies/CompanyDirectoryClient.tsx
+            'use client';
+            // ... existing code with 'use client' at top
+          
+        task-3.3-company-profile-split:
+          file: "nextdashboard/app/companies/[companyId]/page.tsx"
+          action: "modify"
+          what: |
+            Convert 1235-line client component to hybrid RSC + client.
+            
+            Current: Full client component
+            
+            Strategy:
+            1. Create new page.tsx as SERVER component
+            2. Extract client-only features to separate components:
+               - CompanyReviews (already exists)
+               - ShareButton (interactive)
+               - ConnectButton (interactive)
+               - TabNavigation (interactive)
+            3. Fetch company data server-side
+            4. Pass initialCompany as prop
+            5. Add generateMetadata()
+            6. Add revalidate = 3600 (1 hour)
+            7. Add Organization structured data
+            
+            This is COMPLEX - largest refactor in plan.
+          acceptance_criteria:
+            - Server component fetches data
+            - Metadata generated with company details
+            - Client features work (tabs, reviews, connect)
+            - Auth state handled correctly
+            - ISR caching active
+            - No hydration mismatches
+          dependencies: ["task-2.3-company-detail-api", "task-3.2-companies-page-split"]
+          example_code: |
+            // NEW: app/companies/[companyId]/page.tsx (SERVER COMPONENT)
+            import { Metadata } from 'next';
+            import { notFound } from 'next/navigation';
+            import CompanyProfileClient from './CompanyProfileClient';
+            
+            export const revalidate = 3600; // 1 hour
+            
+            async function getCompanyById(companyId: string) {
+              const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+              const response = await fetch(`${apiUrl}/companies/${companyId}`, {
+                next: { revalidate: 3600 }
+              });
+              
+              if (!response.ok) return null;
+              const data = await response.json();
+              return data.data || null;
+            }
+            
+            export async function generateMetadata({ params }: any): Promise<Metadata> {
+              const { companyId } = await params;
+              const company = await getCompanyById(companyId);
+              
+              if (!company) return { title: 'Company Not Found' };
+              
+              return {
+                title: `${company.name} - Company Profile | JobLumin`,
+                description: company.description?.substring(0, 160),
+                openGraph: {
+                  title: company.name,
+                  description: company.description,
+                  images: company.logo ? [company.logo] : [],
+                },
+              };
+            }
+            
+            export default async function CompanyProfilePage({ params }: any) {
+              const { companyId } = await params;
+              const company = await getCompanyById(companyId);
+              
+              if (!company) notFound();
+              
+              return <CompanyProfileClient initialCompany={company} />;
+            }
+            
+            // RENAME EXISTING: app/companies/[companyId]/CompanyProfileClient.tsx
+            'use client';
+            
+            interface CompanyProfileClientProps {
+              initialCompany: any;
+            }
+            
+            export default function CompanyProfileClient({ initialCompany }: CompanyProfileClientProps) {
+              const [company] = useState(initialCompany);
+              // ... rest of existing client logic
+            }
+          
+        task-3.4-shortlinks-redirect:
+          file: "nextdashboard/app/j/[code]/page.tsx"
+          action: "modify"
+          what: |
+            Replace client-side redirect with server-side redirect().
+            
+            Current (line 85): Uses router.push() client-side
+            
+            Change to: Use Next.js redirect() function (server-side 307)
+            
+            Keep metadata caching (already good at line 18).
+          acceptance_criteria:
+            - Server-side redirect (307 status)
+            - Metadata still cached for social sharing
+            - No JavaScript required for redirect
+            - Redirect happens server-side
+          dependencies: ["task-2.5-shortlink-api", "task-3.3-company-profile-split"]
+          example_code: |
+            // At top of file
+            import { redirect } from 'next/navigation';
+            
+            // Replace router.push() logic (around line 85)
+            export default async function JobShortLinkPage({ params }: any) {
+              const { code } = await params;
+              const API_URL = process.env.NEXT_PUBLIC_API_URL;
+              
+              try {
+                const response = await fetch(`${API_URL}/share/shortlink/${code}/stats`, {
+                  method: 'POST',
+                  next: { revalidate: 60 }
+                });
+                
+                if (response.ok) {
+                  const data = await response.json();
+                  if (data.data?.url) {
+                    redirect(data.data.url); // SERVER-SIDE REDIRECT
+                  }
+                }
+              } catch (error) {
+                console.error('Shortlink error:', error);
+              }
+              
+              redirect('/jobs'); // Fallback
+            }
+          
+        task-3.5-shortlinks-company:
+          file: "nextdashboard/app/co/[code]/page.tsx"
+          action: "modify"
+          what: "Same changes as task-3.4 but for company short links"
+          acceptance_criteria: "Same as task-3.4"
+          dependencies: ["task-3.4-shortlinks-redirect"]
+          
+        task-3.6-shortlinks-candidate:
+          file: "nextdashboard/app/c/[code]/page.tsx"
+          action: "modify"
+          what: "Same changes as task-3.4 but for candidate short links"
+          acceptance_criteria: "Same as task-3.4"
+          dependencies: ["task-3.5-shortlinks-company"]
+          
+        task-3.15-middleware-cache-headers:
+          file: "nextdashboard/middleware.ts"
+          action: "modify"
+          what: |
+            Add cache headers for public pages.
+            
+            After auth checks, add:
+            - Cache-Control header for browser caching
+            - CDN-Cache-Control header for Cloudflare
+            - Vary: Cookie (to handle auth state)
+            
+            Rules:
+            - /jobs/category/* → max-age=1800
+            - /companies/* → max-age=3600
+            - /companies → max-age=3600
+            - Skip if auth cookie present
+          acceptance_criteria:
+            - Headers present on public routes
+            - Headers absent on protected routes
+            - Authenticated requests bypass cache
+          dependencies: ["task-3.14-shortlinks-candidate"]
+          example_code: |
+            // In middleware.ts, before return NextResponse.next()
+            const response = NextResponse.next();
+            
+            // Add cache headers for public pages
+            if (!authToken) {
+              const path = request.nextUrl.pathname;
+              
+              // Job category pages
+              if (path.startsWith('/jobs/category/')) {
+                response.headers.set('Cache-Control', 'public, max-age=900, s-maxage=1800, stale-while-revalidate=3600');
+                response.headers.set('CDN-Cache-Control', 'public, max-age=1800');
+              }
+              
+              // Company pages
+              else if (path.startsWith('/companies')) {
+                response.headers.set('Cache-Control', 'public, max-age=1800, s-maxage=3600, stale-while-revalidate=7200');
+                response.headers.set('CDN-Cache-Control', 'public, max-age=3600');
+              }
+              
+              // Blog author/tag pages
+              else if (path.startsWith('/blog/author/') || path.startsWith('/blog/tag/')) {
+                response.headers.set('Cache-Control', 'public, max-age=900, s-maxage=1800, stale-while-revalidate=3600');
+                response.headers.set('CDN-Cache-Control', 'public, max-age=1800');
+              }
+              
+              // Static marketing/legal pages
+              else if (['/about', '/contact', '/terms', '/privacy-policy', '/for-candidates', '/for-employers'].includes(path)) {
+                response.headers.set('Cache-Control', 'public, max-age=3600, s-maxage=7200, immutable');
+                response.headers.set('CDN-Cache-Control', 'public, max-age=7200');
+              }
+              
+              // Add Vary header
+              response.headers.set('Vary', 'Cookie');
+            }
+            
+            return response;
+
+  /phases/phase-4-testing:
+    post:
+      tags:
+        - Phase 4 - Testing
+      summary: QA, Validation, and Deployment
+      description: |
+        **Duration:** 8-12 hours
+        **Prerequisites:** Phases 1-3 complete
+        **Goal:** Production-ready deployment
+        
+      x-tasks:
+        task-4.1-build-validation:
+          file: "Multiple"
+          action: "test"
+          what: |
+            Validate Next.js build succeeds:
+            
+            Commands:
+            1. npm run lint
+            2. npm run build
+            3. Check build output for:
+               - Static pages generated
+               - ISR pages identified
+               - No build errors
+               - Build time < 15 minutes
+          acceptance_criteria:
+            - Build succeeds without errors
+            - All 6 pages in scope generate successfully
+            - Build output shows ISR pages marked
+            - No TypeScript errors
+          dependencies: ["task-3.15-middleware-cache-headers"]
+          test_command: |
+            cd nextdashboard
+            npm run lint
+            npm run build 2>&1 | tee build.log
+            grep "○" build.log | grep -E "(jobs/category|companies)"
+          
+        task-4.2-seo-validation:
+          file: "Manual testing"
+          action: "test"
+          what: |
+            Validate SEO for all converted pages:
+            
+            Checks:
+            1. View source shows full HTML (not loading state)
+            2. <title> tags unique and descriptive
+            3. Meta description present
+            4. OpenGraph tags complete
+            5. Canonical URLs correct
+            6. Structured data present and valid (JobPosting, Person, Organization)
+            7. Test job detail pages specifically (highest priority)
+            8. Test candidate profile pages (privacy controls)
+            
+            Tools:
+            - Browser view source
+            - Google Rich Results Test
+            - Facebook Sharing Debugger
+            - schema.org validator
+          acceptance_criteria:
+            - All 18 pages return full HTML server-side
+            - Metadata unique per page
+            - Structured data validates (JobPosting, Person, Organization, LocalBusiness)
+            - Lighthouse SEO score > 90
+            - Job detail pages show rich snippets in testing tools
+            - Candidate profiles respect privacy settings (noindex for private)
+          dependencies: ["task-4.1-build-validation"]
+          
+        task-4.3-cache-validation:
+          file: "Manual testing + scripts"
+          action: "test"
+          what: |
+            Validate caching works at all layers:
+            
+            Backend (Redis):
+            1. Check Laravel logs for cache hits
+            2. Use redis-cli MONITOR to see cache activity
+            3. Verify cache keys match CacheKeys patterns
+            
+            Frontend (ISR):
+            1. First request should be slow (miss)
+            2. Second request should be fast (hit)
+            3. After revalidate time, should regenerate
+            
+            Test commands:
+            - curl -I http://localhost:3000/jobs/category/software-development
+            - Check Cache-Control headers
+            - Check X-Cache headers (if Cloudflare active)
+          acceptance_criteria:
+            - Backend cache hit rate > 60% after warmup
+            - ISR pages serve from cache
+            - Cache headers present in responses
+            - Revalidation works after TTL expires
+          dependencies: ["task-4.2-seo-validation"]
+          test_command: |
+            # Test backend cache
+            cd jobportalbackend
+            php artisan tinker --execute="var_dump(Cache::get('api:v1:jobs:category:software-development'));"
+            
+            # Test frontend cache
+            cd ../nextdashboard
+            curl -I http://localhost:3000/jobs/category/software-development
+          
+        task-4.4-performance-testing:
+          file: "Manual testing"
+          action: "test"
+          what: |
+            Measure performance improvements:
+            
+            Metrics to capture:
+            1. Page load time (before vs after)
+            2. Time to First Byte (TTFB)
+            3. Largest Contentful Paint (LCP)
+            4. Cumulative Layout Shift (CLS)
+            5. First Input Delay (FID)
+            
+            Tools:
+            - Chrome DevTools Network tab
+            - Lighthouse
+            - WebPageTest
+            
+            Targets (from plan):
+            - LCP < 1.2s
+            - TTFB < 200ms (cached)
+            - Cache hit rate > 80%
+          acceptance_criteria:
+            - LCP improved by >50%
+            - TTFB < 200ms on cached pages
+            - Lighthouse Performance score > 90
+            - No layout shifts (CLS < 0.1)
+          dependencies: ["task-4.3-cache-validation"]
+          
+        task-4.5-auth-flow-testing:
+          file: "Manual testing"
+          action: "test"
+          what: |
+            Verify authentication flows still work:
+            
+            Test cases:
+            1. Public pages cache correctly (no auth)
+            2. Authenticated users bypass cache
+            3. Login → redirect → cached page works
+            4. Protected pages still protected
+            5. Auth cookies set correctly
+            6. No cache leakage between users
+            
+            Critical: Test that cached pages don't show
+            user-specific data to other users.
+          acceptance_criteria:
+            - Public users see cached pages
+            - Authenticated users see personalized data
+            - No cross-user data leakage
+            - Auth flows work as before
+            - Middleware auth checks still work
+          dependencies: ["task-4.4-performance-testing"]
+          
+        task-4.6-commit-and-push:
+          file: "Git repository"
+          action: "commit"
+          what: |
+            Commit all changes with descriptive messages:
+            
+            Commits:
+            1. "feat(backend): Add Redis cache service and keys"
+            2. "feat(backend): Add cache middleware and observers"
+            3. "feat(frontend): Convert job category page to ISR"
+            4. "feat(frontend): Convert company pages to ISR"
+            5. "feat(frontend): Optimize short link redirects"
+            6. "feat(frontend): Add cache headers in middleware"
+            7. "test: Add cache integration tests"
+            8. "docs: Update cache architecture documentation"
+            
+            Push to feature branch: feat/isr-conversion
+          acceptance_criteria:
+            - All commits pushed to remote
+            - Commit messages follow conventional commits
+            - No secrets in commits
+            - Branch created from latest main
+          dependencies: ["task-4.5-auth-flow-testing"]
+          test_command: |
+            cd nextdashboard
+            git status
+            git log --oneline -10
+          
+        task-4.7-deployment-prep:
+          file: "Deployment documentation"
+          action: "create"
+          what: |
+            Create deployment checklist:
+            
+            Pre-deployment:
+            1. Verify .env changes documented
+            2. Run database migrations (if any)
+            3. Clear Redis cache: redis-cli FLUSHDB
+            4. Rebuild Next.js: npm run build
+            5. Test in staging environment
+            
+            Deployment:
+            1. Deploy backend first (Laravel)
+            2. Restart queue workers
+            3. Deploy frontend (Next.js)
+            4. Verify health endpoint
+            5. Monitor error logs
+            
+            Rollback plan:
+            1. Revert .env changes
+            2. Rollback code
+            3. Clear cache
+            4. Restart services
+          acceptance_criteria:
+            - Checklist complete and tested
+            - Rollback plan documented
+            - Monitoring alerts configured
+          dependencies: ["task-4.6-commit-and-push"]
+
+components:
+  schemas:
+    CacheKey:
+      type: object
+      properties:
+        pattern:
+          type: string
+          example: "api:v1:jobs:category:{slug}"
+        ttl:
+          type: integer
+          description: Time to live in seconds
+          example: 1800
+        tags:
+          type: array
+          items:
+            type: string
+          example: ["jobs", "categories"]
+          
+    CacheStats:
+      type: object
+      properties:
+        hit_rate:
+          type: number
+          format: float
+          example: 0.85
+        total_keys:
+          type: integer
+          example: 1523
+        memory_used:
+          type: string
+          example: "45.2 MB"
+        evicted_keys:
+          type: integer
+          example: 23
+          
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [healthy, degraded, unhealthy]
+        services:
+          type: object
+          properties:
+            database:
+              type: string
+              enum: [up, down]
+            redis:
+              type: string
+              enum: [up, down]
+            cache_hit_rate:
+              type: number
+              format: float
+
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: auth_token
+      description: httpOnly cookie set by Laravel backend
+
+security:
+  - cookieAuth: []
+
+x-implementation-notes:
+  redis_security:
+    - "Redis MUST be backend-only"
+    - "Frontend NEVER connects to Redis"
+    - "No Redis credentials in frontend code"
+    - "No ioredis package in nextdashboard/package.json"
+    - "All caching via APIs or Next.js ISR"
+    
+  cache_strategy:
+    layer_1: "Cloudflare Edge (Phase 4)"
+    layer_2: "Next.js ISR (Phase 3)"
+    layer_3: "Laravel/Redis (Phase 1-2)"
+    layer_4: "MySQL (baseline)"
+    
+  ttl_recommendations:
+    job_category_pages: "1800s (30 min) - moderate updates"
+    company_profiles: "3600s (1 hour) - infrequent updates"
+    company_directory: "3600s (1 hour) - moderate updates"
+    short_links_metadata: "3600s (1 hour) - social sharing"
+    short_links_redirect: "60s (1 min) - click tracking"
+    
+  seo_requirements:
+    - "Server-side rendered HTML for all public pages"
+    - "Unique metadata per page"
+    - "Structured data (JobPosting, Organization)"
+    - "Canonical URLs"
+    - "OpenGraph tags for social sharing"
+    - "Core Web Vitals: LCP < 1.2s, CLS < 0.1, FID < 50ms"
+    
+  performance_targets:
+    before:
+      lcp: "2.5-3.5s"
+      ttfb: "200-500ms"
+      cache_hit_rate: "0-5%"
+    after:
+      lcp: "0.8-1.2s (70% improvement)"
+      ttfb: "20-50ms (90% improvement)"
+      cache_hit_rate: "85-95%"
+      
+  pages_in_scope:
+    critical_priority_1:
+      - path: "/user/jobs/[jobId]/[jobSlug]"
+        file: "app/user/jobs/[jobId]/[jobSlug]/page.tsx"
+        lines: 837
+        current: "Client component (use client)"
+        target: "RSC + ISR with generateStaticParams"
+        priority: "CRITICAL - HIGHEST SEO IMPACT"
+        reason: "Job detail pages are THE most important for SEO - each job should be indexed"
+        seo_impact: "40-50% of organic traffic potential"
+      - path: "/jobs/category/[slug]"
+        file: "app/jobs/category/[slug]/page.tsx"
+        lines: 301
+        current: "SSR with cache: no-store"
+        target: "ISR with generateStaticParams"
+        priority: "URGENT"
+        reason: "Category pages using cache: no-store defeats all caching"
+        seo_impact: "30-40% of job traffic"
+      - path: "/user/candidate/[slug]"
+        file: "app/user/candidate/[slug]/page.tsx"
+        lines: 1670
+        current: "Client component (use client)"
+        target: "RSC + ISR with privacy controls"
+        priority: "CRITICAL"
+        reason: "Candidate profiles should be findable via Google"
+        seo_impact: "15-20% of candidate acquisition"
+    critical_priority_2:
+      - path: "/companies/[companyId]"
+        file: "app/companies/[companyId]/page.tsx"
+        lines: 1235
+        current: "Client component"
+        target: "RSC + client children"
+        priority: "URGENT"
+        reason: "Company profiles need SEO for employer branding"
+        seo_impact: "20-25% of all traffic"
+      - path: "/companies"
+        file: "app/companies/page.tsx"
+        current: "Client component"
+        target: "RSC + client children"
+        priority: "URGENT"
+        reason: "Directory page not indexed properly"
+        seo_impact: "10-15% of all traffic"
+    blog_pages:
+      - path: "/blog/author/[slug]"
+        file: "app/blog/author/[slug]/page.tsx"
+        lines: 321
+        current: "Client component (use client)"
+        target: "ISR with generateStaticParams"
+        priority: "HIGH"
+        reason: "Author pages need SEO for content discovery"
+      - path: "/blog/tag/[slug]"
+        file: "app/blog/tag/[slug]/page.tsx"
+        lines: 293
+        current: "Client component (use client)"
+        target: "ISR with generateStaticParams"
+        priority: "HIGH"
+        reason: "Tag pages need SEO for topic clustering"
+    marketing_pages:
+      - path: "/about"
+        file: "app/about/page.tsx"
+        lines: 527
+        current: "Server component (needs verification)"
+        target: "Static with metadata"
+        priority: "MEDIUM"
+        reason: "Trust signal, backlinks, brand authority"
+      - path: "/contact"
+        file: "app/contact/page.tsx"
+        lines: 465
+        current: "Server component with form"
+        target: "SSR + client form component"
+        priority: "MEDIUM"
+        reason: "Local SEO, Google Maps entry point"
+      - path: "/business-model"
+        file: "app/business-model/page.tsx"
+        lines: 594
+        current: "Server component (needs verification)"
+        target: "Static export"
+        priority: "LOW"
+      - path: "/for-candidates"
+        file: "app/for-candidates/page.tsx"
+        lines: 35
+        current: "Client component (use client)"
+        target: "Static export"
+        priority: "MEDIUM"
+        reason: "Marketing landing page"
+    short_links:
+      - path: "/j/[code]"
+        current: "SSR with client redirect"
+        target: "SSR with server redirect()"
+        priority: "MEDIUM"
+      - path: "/co/[code]"
+        current: "SSR with client redirect"
+        target: "SSR with server redirect()"
+        priority: "MEDIUM"
+      - path: "/c/[code]"
+        current: "SSR with client redirect"
+        target: "SSR with server redirect()"
+        priority: "MEDIUM"
+    legal_pages:
+      - path: "/terms"
+        current: "Server component (needs verification)"
+        target: "Static export"
+        priority: "LOW"
+      - path: "/privacy-policy"
+        current: "Server component (needs verification)"
+        target: "Static export"
+        priority: "LOW"
+      - path: "/cookies"
+        current: "Unknown"
+        target: "Static export"
+        priority: "LOW"
+      - path: "/for-employers"
+        current: "Server component (already optimized)"
+        target: "Verify only"
+        priority: "LOW"
+        
+  out_of_scope:
+    - "Homepage (already ISR ✅)"
+    - "Blog listing /blog (already ISR ✅)"
+    - "Blog posts /blog/[slug] (already ISR ✅)"
+    - "Blog categories /blog/category/[slug] (already ISR ✅)"
+    - "Admin pages (private, not for SEO)"
+    - "User dashboard pages (protected, personalized)"
+    - "Authentication pages (login, signup, reset)"
+    - "Employer dashboard (protected)"
+    - "Candidate create/edit (protected, forms)"
+    - "Job application pages (protected)"
+    - "Wallet/payment pages (protected)"
+    
+  estimated_timeline:
+    phase_0: "2-4 hours"
+    phase_1: "6-8 hours (Redis backend)"
+    phase_2: "6-8 hours (API optimization + new endpoints)"
+    phase_3_critical: "20-24 hours (job details, candidate profiles, companies)"
+    phase_3_blog: "4-6 hours (blog author/tag pages)"
+    phase_3_marketing: "6-8 hours (about, contact, marketing pages)"
+    phase_3_legal: "2-4 hours (terms, privacy, legal pages)"
+    phase_4: "8-12 hours (testing & deployment)"
+    total: "54-74 hours (7-10 working days)"
+    pages_count: "18 pages total (vs original 6)"
+    
+  risk_mitigation:
+    - "Incremental conversion (one page at a time)"
+    - "Feature branch with thorough testing"
+    - "Rollback plan documented"
+    - "Staging environment testing required"
+    - "Monitor error logs during deployment"
+    - "Gradual rollout if possible"

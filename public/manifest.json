@@ -1,0 +1,23 @@
+{
+  "name": "JobLumin - Find Your Dream Job",
+  "short_name": "JobLumin",
+  "description": "India's leading job portal connecting talented professionals with top employers. Search jobs, upload resumes, and apply instantly.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0d9488",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/images/joblumin-logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/images/joblumin-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "categories": ["business", "productivity"]
+}

@@ -1,0 +1,28 @@
+# JobLumin
+
+## About
+JobLumin is India's leading job portal connecting talented professionals with top employers across diverse industries.
+
+## Website
+https://joblumin.com
+
+## Key Pages
+- Homepage: https://joblumin.com/
+- Browse Jobs: https://joblumin.com/jobs
+- Companies: https://joblumin.com/companies
+- Blog: https://joblumin.com/blog
+- For Candidates: https://joblumin.com/for-candidates
+- For Employers: https://joblumin.com/for-employers
+- About Us: https://joblumin.com/about
+- Contact Us: https://joblumin.com/contact
+
+## Features
+- Job Search: Search thousands of jobs by title, skill, location, category, and experience level
+- Company Profiles: Browse employer profiles with company culture, benefits, and open positions
+- Resume Builder: Create and upload your professional resume
+- Job Alerts: Get notified about jobs matching your preferences
+- Career Blog: Expert career advice, job search tips, and interview strategies
+
+## Contact
+- Email: contact@joblumin.com
+- Website: https://joblumin.com/contact

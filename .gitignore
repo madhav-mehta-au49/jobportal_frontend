@@ -1,0 +1,126 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+node_modules
+/vendor
+.pnp
+.pnp.js
+
+# testing
+coverage
+__tests__/
+*.test.*
+*.spec.*
+test_*
+test-*
+*test.js
+*test.ts
+*test.jsx
+*test.tsx
+*.test.js
+*.test.ts
+*.test.jsx
+*.test.tsx
+*debug*
+*diagnostic*
+jest.config.*
+jest.setup.*
+.jest/
+.nyc_output/
+playwright.config.*
+cypress.json
+cypress/
+
+# Frontend test files for Task 2: Job Card Actions
+__tests__/services/jobs/
+__tests__/hooks/
+__tests__/components/jobs/
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
+/cypress/e2e/job-card-actions.cy.ts
+
+# next.js
+.next/
+out/
+build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# local env files
+.env.local
+.env
+.env.example
+.env.development.local
+.env.test.local
+.env.production
+/test-results/
+/playwright-report/
+/playwright/.cache/
+
+/.npm-only-allow
+
+# Additional test patterns
+# *verification*  # Commented out - was ignoring EmailVerification.tsx
+*fix*
+*.bak
+*.backup
+*.old
+
+# Python
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info
+dist/
+build/
+__pycache__/
+*.pyc
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
+.pytest_cache/
+.coverage
+htmlcov/
+venv/
+ENV/
+env/
+
+# Documentation files
+*.md
+!README.md
+!docs/**/*.md
+
+# Development Tools - Sensitive Data
+/dev-tools/utility-scripts/*.txt
+/dev-tools/utility-scripts/*.html
+/dev-tools/test-scripts/cookies.txt
+.env
+
+# Next.js build artifacts
+tsconfig.tsbuildinfo
+
+# Local dev tools
+capture-ui.mjs
+ui-shots/
+
+# build/log artifacts
+*.log
+
+# Secrets / credentials (never commit)
+client_secret_*.json
+*.crt
+*.pem
+.env.production
+.env.local
+

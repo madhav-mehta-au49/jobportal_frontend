@@ -1,0 +1,247 @@
+{
+  "task_name": "Task 1: Fix Routing & Navigation Issues",
+  "description": "Fix all navigation and routing issues in the application",
+  "last_updated": "2025-07-09",
+  "status": "in_progress",
+  "tasks": [
+    {
+      "id": "T1-1",
+      "name": "Initial validation of routes and endpoints",
+      "description": "Verify existing routes, endpoints, and page accessibility",
+      "status": "pending",
+      "subtasks": [
+        {
+          "id": "T1-1-1",
+          "name": "Check current route structure in the application",
+          "status": "pending"
+        },
+        {
+          "id": "T1-1-2",
+          "name": "Validate backend endpoints in routes/web.php and routes/api.php",
+          "status": "pending"
+        },
+        {
+          "id": "T1-1-3",
+          "name": "Create test cases for navigation validation",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "T1-2",
+      "name": "Fix Apply Now button",
+      "description": "Update router.push method to use correct route format",
+      "status": "pending",
+      "subtasks": [
+        {
+          "id": "T1-2-1",
+          "name": "Locate Apply Now button implementation",
+          "status": "pending"
+        },
+        {
+          "id": "T1-2-2",
+          "name": "Create utility for SEO-friendly job slug generation",
+          "status": "pending"
+        },
+        {
+          "id": "T1-2-3",
+          "name": "Update frontend navigation path to /user/jobs/{jobId}/{jobSlug}",
+          "status": "pending"
+        },
+        {
+          "id": "T1-2-4",
+          "name": "Verify backend route handling in routes/web.php",
+          "status": "pending"
+        },
+        {
+          "id": "T1-2-5",
+          "name": "Test Apply Now button navigation flow",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "T1-3",
+      "name": "Fix View Job in Featured Jobs section",
+      "description": "Update SideCards.tsx component Link to proper routes",
+      "status": "pending",
+      "subtasks": [
+        {
+          "id": "T1-3-1",
+          "name": "Analyze SideCards.tsx component structure",
+          "status": "pending"
+        },
+        {
+          "id": "T1-3-2",
+          "name": "Update Link component to use /user/jobs/{jobId}/{jobSlug}",
+          "status": "pending"
+        },
+        {
+          "id": "T1-3-3",
+          "name": "Validate API endpoint response structure",
+          "status": "pending"
+        },
+        {
+          "id": "T1-3-4",
+          "name": "Verify hooks and services integration",
+          "status": "pending"
+        },
+        {
+          "id": "T1-3-5",
+          "name": "Test View Job navigation flow",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "T1-4",
+      "name": "Fix Learn More in Upcoming Events",
+      "description": "Replace hardcoded links with dynamic routes in SideCards.tsx",
+      "status": "pending",
+      "subtasks": [
+        {
+          "id": "T1-4-1",
+          "name": "Analyze events section in SideCards.tsx",
+          "status": "pending"
+        },
+        {
+          "id": "T1-4-2",
+          "name": "Create utility function for dynamic event routes",
+          "status": "pending"
+        },
+        {
+          "id": "T1-4-3",
+          "name": "Update Link component with dynamic routes",
+          "status": "pending"
+        },
+        {
+          "id": "T1-4-4",
+          "name": "Extend admin panel to manage upcoming events",
+          "status": "pending"
+        },
+        {
+          "id": "T1-4-5",
+          "name": "Implement API endpoints for events management",
+          "status": "pending"
+        },
+        {
+          "id": "T1-4-6",
+          "name": "Test Learn More navigation flow",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "T1-5",
+      "name": "Fix Read Article in Career Resources",
+      "description": "Replace hardcoded links with dynamic routes in SideCards.tsx",
+      "status": "pending",
+      "subtasks": [
+        {
+          "id": "T1-5-1",
+          "name": "Analyze career resources section in SideCards.tsx",
+          "status": "pending"
+        },
+        {
+          "id": "T1-5-2",
+          "name": "Create utility function for dynamic article routes",
+          "status": "pending"
+        },
+        {
+          "id": "T1-5-3",
+          "name": "Update Link component with /resources/articles/{articleId}/{articleSlug}",
+          "status": "pending"
+        },
+        {
+          "id": "T1-5-4",
+          "name": "Extend admin panel to manage career resources",
+          "status": "pending"
+        },
+        {
+          "id": "T1-5-5",
+          "name": "Implement API endpoints for resources management",
+          "status": "pending"
+        },
+        {
+          "id": "T1-5-6",
+          "name": "Test Read Article navigation flow",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "T1-6",
+      "name": "Create a reusable widget system for dynamic links",
+      "description": "Develop a widget system for consistent handling of links",
+      "status": "pending",
+      "subtasks": [
+        {
+          "id": "T1-6-1",
+          "name": "Design a DynamicLink widget component",
+          "status": "pending"
+        },
+        {
+          "id": "T1-6-2",
+          "name": "Create route generation utilities for different entity types",
+          "status": "pending"
+        },
+        {
+          "id": "T1-6-3",
+          "name": "Implement consistent error handling for broken links",
+          "status": "pending"
+        },
+        {
+          "id": "T1-6-4",
+          "name": "Test widget system with various types of links",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "T1-7",
+      "name": "Automated testing implementation",
+      "description": "Create comprehensive tests for navigation",
+      "status": "pending",
+      "subtasks": [
+        {
+          "id": "T1-7-1",
+          "name": "Create unit tests for utility functions",
+          "status": "pending"
+        },
+        {
+          "id": "T1-7-2",
+          "name": "Implement Playwright/Cypress tests for navigation flows",
+          "status": "pending"
+        },
+        {
+          "id": "T1-7-3",
+          "name": "Add tests for edge cases and error handling",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "T1-8",
+      "name": "Documentation and code review",
+      "description": "Document changes and perform code review",
+      "status": "pending",
+      "subtasks": [
+        {
+          "id": "T1-8-1",
+          "name": "Update project documentation",
+          "status": "pending"
+        },
+        {
+          "id": "T1-8-2",
+          "name": "Perform code review",
+          "status": "pending"
+        },
+        {
+          "id": "T1-8-3",
+          "name": "Final testing and validation",
+          "status": "pending"
+        }
+      ]
+    }
+  ]
+}

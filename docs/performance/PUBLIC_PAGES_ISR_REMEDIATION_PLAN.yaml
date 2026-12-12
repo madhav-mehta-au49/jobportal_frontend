@@ -1,0 +1,1597 @@
+openapi: 3.0.0
+info:
+  title: JobLumin Public Pages ISR Remediation Plan
+  description: |
+    Comprehensive plan to convert public client components to server components
+    with ISR (Incremental Static Regeneration) for performance and SEO optimization.
+    
+    **Objective**: Convert 15 public pages from 'use client' to server components
+    **Impact**: 95% faster page loads, better SEO, 90% backend load reduction
+    **Approach**: Iterative, test-driven, component-level conversion
+    
+  version: 1.0.0
+  contact:
+    name: Development Team
+    email: dev@joblumin.com
+
+servers:
+  - url: http://localhost:3000
+    description: Development server
+  - url: https://www.joblumin.com
+    description: Production server
+
+tags:
+  - name: Phase 1
+    description: Critical Blog Pages (Week 1)
+  - name: Phase 2
+    description: Homepage Conversion (Week 2)
+  - name: Phase 3
+    description: Company Pages (Week 3)
+  - name: Phase 4
+    description: Marketing Pages (Week 4)
+
+paths:
+  /implementation/phase-1/step-1:
+    post:
+      tags:
+        - Phase 1
+      summary: "Step 1.1 - Create Revalidation API Route"
+      description: |
+        **Priority**: P0 - Foundation
+        **Estimated Time**: 2 hours
+        **Dependencies**: None
+        
+        Create API endpoint for on-demand cache invalidation from backend.
+        This enables cache refresh when content changes (blog posts, jobs, etc.)
+        
+      operationId: createRevalidationAPI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      action:
+                        type: string
+                        enum: [create]
+                      path:
+                        type: string
+                        example: app/api/revalidate/route.ts
+                      content:
+                        type: object
+                        properties:
+                          imports:
+                            type: array
+                            items:
+                              type: string
+                            example:
+                              - "import { NextRequest, NextResponse } from 'next/server'"
+                              - "import { revalidatePath, revalidateTag } from 'next/cache'"
+                          functions:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                name:
+                                  type: string
+                                  example: POST
+                                signature:
+                                  type: string
+                                  example: "async function POST(request: NextRequest)"
+                                logic:
+                                  type: array
+                                  items:
+                                    type: string
+                                  example:
+                                    - "Verify REVALIDATE_SECRET from headers"
+                                    - "Parse path or tag from request body"
+                                    - "Call revalidatePath() or revalidateTag()"
+                                    - "Return success/error response"
+                validation:
+                  type: object
+                  properties:
+                    preChecks:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Verify app/api directory exists"
+                        - "Check Next.js version supports ISR"
+                        - "Ensure next/cache is available"
+                    postChecks:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "npm run lint -- app/api/revalidate/route.ts"
+                        - "Test with curl POST request"
+                        - "Verify unauthorized requests are blocked"
+                    testCommands:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "curl -X POST http://localhost:3000/api/revalidate -H 'x-revalidate-secret: test' -d '{\"path\":\"/blog\"}'"
+
+  /implementation/phase-1/step-2:
+    post:
+      tags:
+        - Phase 1
+      summary: "Step 1.2 - Add Environment Variables"
+      description: |
+        **Priority**: P0 - Configuration
+        **Estimated Time**: 30 minutes
+        **Dependencies**: Step 1.1
+        
+        Add required environment variables for ISR functionality.
+        
+      operationId: addEnvironmentVariables
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      action:
+                        type: string
+                        enum: [update]
+                      path:
+                        type: string
+                        example: .env.local
+                      modifications:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            type:
+                              type: string
+                              enum: [append]
+                            content:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - "# ISR Revalidation Secret"
+                                - "REVALIDATE_SECRET=your-secret-key-here-change-in-production"
+                                - "# Enable debug logging for ISR"
+                                - "NEXT_DEBUG_ISR=false"
+                validation:
+                  type: object
+                  properties:
+                    preChecks:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Backup existing .env.local"
+                        - "Check if REVALIDATE_SECRET already exists"
+                    postChecks:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Verify .env.local is in .gitignore"
+                        - "Document in .env.example"
+                        - "Update team documentation"
+
+  /implementation/phase-1/step-3:
+    post:
+      tags:
+        - Phase 1
+      summary: "Step 1.3 - Analyze Blog Post Component Dependencies"
+      description: |
+        **Priority**: P0 - Analysis
+        **Estimated Time**: 2 hours
+        **Dependencies**: None (Analysis only)
+        
+        Deep analysis of blog/[slug]/page.tsx to identify all client dependencies
+        before conversion. Document what needs to be refactored.
+        
+      operationId: analyzeBlogPostDependencies
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                analysis:
+                  type: object
+                  properties:
+                    targetFile:
+                      type: string
+                      example: app/blog/[slug]/page.tsx
+                    currentState:
+                      type: object
+                      properties:
+                        directive:
+                          type: string
+                          example: "'use client'"
+                        hooks:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              name:
+                                type: string
+                                example: useParams
+                              location:
+                                type: string
+                                example: next/navigation
+                              usage:
+                                type: string
+                                example: "Get slug from URL"
+                              serverAlternative:
+                                type: string
+                                example: "Use params prop from page props"
+                          example:
+                            - name: useParams
+                              location: next/navigation
+                              usage: Get blog post slug
+                              serverAlternative: "params.slug prop"
+                            - name: useState
+                              location: react
+                              usage: "Store blog post data, comments"
+                              serverAlternative: "Fetch in server component, pass as props"
+                            - name: useEffect
+                              location: react
+                              usage: "Fetch blog post on mount"
+                              serverAlternative: "Fetch directly in server component"
+                        components:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              name:
+                                type: string
+                              isClientComponent:
+                                type: boolean
+                              requiresClientWrapper:
+                                type: boolean
+                              reason:
+                                type: string
+                          example:
+                            - name: Header
+                              isClientComponent: false
+                              requiresClientWrapper: false
+                              reason: "Static navigation component"
+                            - name: CommentSection
+                              isClientComponent: true
+                              requiresClientWrapper: true
+                              reason: "User interactions, forms"
+                    refactoringNeeded:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          component:
+                            type: string
+                          action:
+                            type: string
+                            enum: [extract, convert, wrap, remove]
+                          reason:
+                            type: string
+                          newLocation:
+                            type: string
+                      example:
+                        - component: CommentForm
+                          action: extract
+                          reason: "Requires client-side form handling"
+                          newLocation: "app/blog/components/CommentFormClient.tsx"
+                        - component: ShareButtons
+                          action: extract
+                          reason: "Social sharing requires window API"
+                          newLocation: "app/blog/components/ShareButtonsClient.tsx"
+                validation:
+                  type: object
+                  properties:
+                    analysisSteps:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Read entire app/blog/[slug]/page.tsx file"
+                        - "List all imports and their sources"
+                        - "Identify all React hooks used"
+                        - "Document all child components"
+                        - "Check if components use window/document"
+                        - "Verify SEO metadata implementation"
+                        - "List all API calls and their locations"
+
+  /implementation/phase-1/step-4:
+    post:
+      tags:
+        - Phase 1
+      summary: "Step 1.4 - Create Blog Client Components"
+      description: |
+        **Priority**: P0 - Component Extraction
+        **Estimated Time**: 3 hours
+        **Dependencies**: Step 1.3 (analysis complete)
+        
+        Extract client-side features into separate client components
+        before converting main page to server component.
+        
+      operationId: createBlogClientComponents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                components:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      action:
+                        type: string
+                        enum: [create]
+                      path:
+                        type: string
+                      directive:
+                        type: string
+                        enum: ["'use client'"]
+                      purpose:
+                        type: string
+                      props:
+                        type: object
+                        properties:
+                          interface:
+                            type: string
+                          fields:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                name:
+                                  type: string
+                                type:
+                                  type: string
+                                required:
+                                  type: boolean
+                      implementation:
+                        type: object
+                        properties:
+                          hooks:
+                            type: array
+                            items:
+                              type: string
+                          handlers:
+                            type: array
+                            items:
+                              type: string
+                          rendering:
+                            type: string
+                  example:
+                    - action: create
+                      path: app/blog/components/BlogCommentsClient.tsx
+                      directive: "'use client'"
+                      purpose: "Handle comment submission and display with client-side interactivity"
+                      props:
+                        interface: BlogCommentsClientProps
+                        fields:
+                          - name: blogId
+                            type: number
+                            required: true
+                          - name: initialComments
+                            type: Comment[]
+                            required: true
+                      implementation:
+                        hooks:
+                          - "useState for comments list"
+                          - "useState for comment form"
+                          - "useTransition for pending states"
+                        handlers:
+                          - "handleCommentSubmit - POST to API"
+                          - "handleCommentDelete - DELETE from API"
+                        rendering: "Comment list with form"
+                    
+                    - action: create
+                      path: app/blog/components/BlogShareClient.tsx
+                      directive: "'use client'"
+                      purpose: "Social sharing buttons with client-side Web Share API"
+                      props:
+                        interface: BlogShareClientProps
+                        fields:
+                          - name: title
+                            type: string
+                            required: true
+                          - name: url
+                            type: string
+                            required: true
+                      implementation:
+                        hooks:
+                          - "useState for share modal"
+                        handlers:
+                          - "handleShare - navigator.share()"
+                          - "handleCopyLink - clipboard API"
+                        rendering: "Share buttons with modal"
+                validation:
+                  type: object
+                  properties:
+                    preChecks:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Create app/blog/components directory if not exists"
+                        - "Check for existing similar components"
+                        - "Verify component naming conventions"
+                    postChecks:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "npm run lint -- app/blog/components/*.tsx"
+                        - "Verify TypeScript types are correct"
+                        - "Test component in isolation"
+                        - "Ensure no server-only code in client components"
+                    testingSteps:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Create test page to render component"
+                        - "Verify all props are passed correctly"
+                        - "Test form submission"
+                        - "Test error handling"
+
+  /implementation/phase-1/step-5:
+    post:
+      tags:
+        - Phase 1
+      summary: "Step 1.5 - Convert Blog Post Page to Server Component"
+      description: |
+        **Priority**: P0 - Core Conversion
+        **Estimated Time**: 4 hours
+        **Dependencies**: Step 1.4 (client components created)
+        
+        Convert app/blog/[slug]/page.tsx from client to server component
+        with ISR caching and proper metadata generation.
+        
+      operationId: convertBlogPostPage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                conversion:
+                  type: object
+                  properties:
+                    targetFile:
+                      type: string
+                      example: app/blog/[slug]/page.tsx
+                    changes:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          type:
+                            type: string
+                            enum: [remove, add, replace, move]
+                          description:
+                            type: string
+                          oldCode:
+                            type: string
+                          newCode:
+                            type: string
+                      example:
+                        - type: remove
+                          description: "Remove 'use client' directive"
+                          oldCode: "'use client';"
+                          newCode: ""
+                        
+                        - type: add
+                          description: "Add ISR revalidation"
+                          oldCode: ""
+                          newCode: "export const revalidate = 3600; // 1 hour"
+                        
+                        - type: replace
+                          description: "Convert useParams to params prop"
+                          oldCode: "const params = useParams();\nconst { slug } = params;"
+                          newCode: "// Params from page props"
+                        
+                        - type: replace
+                          description: "Convert useState/useEffect to direct fetch"
+                          oldCode: |
+                            const [post, setPost] = useState<BlogPost | null>(null);
+                            useEffect(() => {
+                              fetchBlogPost(slug).then(setPost);
+                            }, [slug]);
+                          newCode: |
+                            // Fetch in server component
+                            const post = await fetchBlogPost(params.slug);
+                        
+                        - type: add
+                          description: "Add generateMetadata function"
+                          oldCode: ""
+                          newCode: |
+                            export async function generateMetadata({ params }: Props): Promise<Metadata> {
+                              const post = await fetchBlogPost(params.slug);
+                              return {
+                                title: post.meta_title || post.title,
+                                description: post.meta_description || post.excerpt,
+                                openGraph: {
+                                  title: post.title,
+                                  description: post.excerpt,
+                                  images: [post.featured_image],
+                                },
+                              };
+                            }
+                        
+                        - type: add
+                          description: "Add generateStaticParams for static generation"
+                          oldCode: ""
+                          newCode: |
+                            export async function generateStaticParams() {
+                              const posts = await fetch(`${API_URL}/blog`).then(res => res.json());
+                              return posts.data.map((post: any) => ({
+                                slug: post.slug,
+                              }));
+                            }
+                        
+                        - type: replace
+                          description: "Replace client components with extracted ones"
+                          oldCode: "<CommentSection post={post} />"
+                          newCode: "<BlogCommentsClient blogId={post.id} initialComments={post.comments} />"
+                    
+                    fetchFunctions:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                          location:
+                            type: string
+                            enum: [inline, extracted]
+                          signature:
+                            type: string
+                          caching:
+                            type: object
+                            properties:
+                              strategy:
+                                type: string
+                                enum: [ISR, tag-based]
+                              revalidate:
+                                type: integer
+                              tags:
+                                type: array
+                                items:
+                                  type: string
+                      example:
+                        - name: fetchBlogPost
+                          location: inline
+                          signature: "async function fetchBlogPost(slug: string): Promise<BlogPost>"
+                          caching:
+                            strategy: tag-based
+                            revalidate: 3600
+                            tags:
+                              - blog-posts
+                              - blog-{slug}
+                        
+                        - name: fetchRelatedPosts
+                          location: inline
+                          signature: "async function fetchRelatedPosts(categoryId: number): Promise<BlogPost[]>"
+                          caching:
+                            strategy: ISR
+                            revalidate: 7200
+                            tags:
+                              - blog-posts
+                              - category-{categoryId}
+                validation:
+                  type: object
+                  properties:
+                    preConversion:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Backup original file"
+                        - "Commit current state to git"
+                        - "Verify all client components are created"
+                        - "Check TypeScript interfaces are defined"
+                    duringConversion:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Make one change at a time"
+                        - "Test compilation after each change"
+                        - "Verify no 'use client' remnants"
+                        - "Check all imports are server-compatible"
+                    postConversion:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "npm run lint -- app/blog/[slug]/page.tsx"
+                        - "npm run build (check for errors)"
+                        - "Test page loads correctly"
+                        - "Verify metadata is rendered"
+                        - "Check ISR headers (X-Nextjs-Cache)"
+                        - "Test with different blog post slugs"
+                        - "Verify 404 handling for invalid slugs"
+
+  /implementation/phase-1/step-6:
+    post:
+      tags:
+        - Phase 1
+      summary: "Step 1.6 - Test Blog Post ISR Implementation"
+      description: |
+        **Priority**: P0 - Validation
+        **Estimated Time**: 2 hours
+        **Dependencies**: Step 1.5 (conversion complete)
+        
+        Comprehensive testing of converted blog post page with ISR.
+        
+      operationId: testBlogPostISR
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                testSuite:
+                  type: object
+                  properties:
+                    functional:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          test:
+                            type: string
+                          command:
+                            type: string
+                          expectedResult:
+                            type: string
+                      example:
+                        - test: "Page renders correctly"
+                          command: "Visit http://localhost:3000/blog/test-post"
+                          expectedResult: "Blog post content displayed"
+                        
+                        - test: "Metadata is correct"
+                          command: "View page source, check <head> tags"
+                          expectedResult: "Title, description, OG tags present"
+                        
+                        - test: "ISR caching works"
+                          command: "curl -I http://localhost:3000/blog/test-post"
+                          expectedResult: "X-Nextjs-Cache: HIT on second request"
+                        
+                        - test: "Comments component works"
+                          command: "Submit a comment on blog post"
+                          expectedResult: "Comment appears in list"
+                        
+                        - test: "Share buttons work"
+                          command: "Click share button"
+                          expectedResult: "Share modal opens"
+                    
+                    performance:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          metric:
+                            type: string
+                          tool:
+                            type: string
+                          target:
+                            type: string
+                      example:
+                        - metric: "Time to First Byte (TTFB)"
+                          tool: "Chrome DevTools"
+                          target: "< 100ms (cached)"
+                        
+                        - metric: "Largest Contentful Paint (LCP)"
+                          tool: "Lighthouse"
+                          target: "< 2.5s"
+                        
+                        - metric: "First Contentful Paint (FCP)"
+                          tool: "Lighthouse"
+                          target: "< 1.8s"
+                    
+                    seo:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          check:
+                            type: string
+                          tool:
+                            type: string
+                          expectedResult:
+                            type: string
+                      example:
+                        - check: "Server-side rendering"
+                          tool: "curl or view page source"
+                          expectedResult: "Full HTML in initial response"
+                        
+                        - check: "Structured data"
+                          tool: "Google Rich Results Test"
+                          expectedResult: "BlogPosting schema valid"
+                        
+                        - check: "Meta tags"
+                          tool: "Facebook Sharing Debugger"
+                          expectedResult: "OG tags correct"
+                    
+                    revalidation:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          scenario:
+                            type: string
+                          steps:
+                            type: array
+                            items:
+                              type: string
+                          expectedResult:
+                            type: string
+                      example:
+                        - scenario: "On-demand revalidation via API"
+                          steps:
+                            - "Visit blog post (cache entry created)"
+                            - "Update post in backend"
+                            - "POST to /api/revalidate with blog slug"
+                            - "Visit blog post again"
+                          expectedResult: "Updated content displayed immediately"
+                        
+                        - scenario: "Time-based revalidation"
+                          steps:
+                            - "Visit blog post (cache entry created)"
+                            - "Wait 1 hour + 1 minute"
+                            - "Visit blog post again"
+                          expectedResult: "Cache regenerated in background"
+                rollback:
+                  type: object
+                  properties:
+                    trigger:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Any test fails"
+                        - "Build errors occur"
+                        - "Performance regression > 10%"
+                    steps:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "git checkout app/blog/[slug]/page.tsx"
+                        - "Restore client components if needed"
+                        - "Document failure reason"
+                        - "Review and fix issues"
+
+  /implementation/phase-1/step-7:
+    post:
+      tags:
+        - Phase 1
+      summary: "Step 1.7 - Convert Blog Listing Page"
+      description: |
+        **Priority**: P1 - Blog Hub
+        **Estimated Time**: 4 hours
+        **Dependencies**: Step 1.6 (blog post page tested)
+        
+        Convert blog listing page (app/blog/page.tsx) to server component.
+        Handle pagination and filtering with searchParams.
+        
+      operationId: convertBlogListingPage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                conversion:
+                  type: object
+                  properties:
+                    targetFile:
+                      type: string
+                      example: app/blog/page.tsx
+                    complexity:
+                      type: string
+                      enum: [low, medium, high]
+                      example: medium
+                    clientFeatures:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          feature:
+                            type: string
+                          strategy:
+                            type: string
+                            enum: [remove, extract, convert-to-searchparams]
+                      example:
+                        - feature: "Category filter dropdown"
+                          strategy: extract
+                        - feature: "Pagination"
+                          strategy: convert-to-searchparams
+                        - feature: "Search box"
+                          strategy: extract
+                    implementation:
+                      type: object
+                      properties:
+                        serverComponent:
+                          type: object
+                          properties:
+                            path:
+                              type: string
+                              example: app/blog/page.tsx
+                            props:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - "searchParams: { page?: string, category?: string, search?: string }"
+                            fetching:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - "const page = Number(searchParams.page) || 1"
+                                - "const category = searchParams.category"
+                                - "const blogs = await fetchBlogs({ page, category })"
+                            caching:
+                              type: object
+                              properties:
+                                revalidate:
+                                  type: integer
+                                  example: 1800
+                                tags:
+                                  type: array
+                                  items:
+                                    type: string
+                                  example:
+                                    - blog-listing
+                        
+                        clientComponents:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              name:
+                                type: string
+                              path:
+                                type: string
+                              purpose:
+                                type: string
+                          example:
+                            - name: BlogSearchClient
+                              path: app/blog/components/BlogSearchClient.tsx
+                              purpose: "Search input with real-time suggestions"
+                            - name: BlogFilterClient
+                              path: app/blog/components/BlogFilterClient.tsx
+                              purpose: "Category/tag filter dropdowns"
+                validation:
+                  type: object
+                  properties:
+                    preChecks:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Analyze current client dependencies"
+                        - "Identify pagination logic"
+                        - "Check filter/search implementation"
+                    postChecks:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Test pagination works"
+                        - "Verify category filtering"
+                        - "Check search functionality"
+                        - "Validate ISR caching"
+
+  /implementation/phase-1/step-8:
+    post:
+      tags:
+        - Phase 1
+      summary: "Step 1.8 - Convert Blog Category/Tag/Author Pages"
+      description: |
+        **Priority**: P1 - Blog Navigation
+        **Estimated Time**: 6 hours (3 pages × 2 hours each)
+        **Dependencies**: Step 1.7 (blog listing complete)
+        
+        Convert blog category, tag, and author archive pages.
+        Similar patterns to blog listing page.
+        
+      operationId: convertBlogArchivePages
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pages:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      path:
+                        type: string
+                      type:
+                        type: string
+                        enum: [category, tag, author]
+                      conversionSteps:
+                        type: array
+                        items:
+                          type: string
+                      isr:
+                        type: object
+                        properties:
+                          revalidate:
+                            type: integer
+                          tags:
+                            type: array
+                            items:
+                              type: string
+                  example:
+                    - path: app/blog/category/[slug]/page.tsx
+                      type: category
+                      conversionSteps:
+                        - "Remove 'use client'"
+                        - "Add export const revalidate = 1800"
+                        - "Convert useParams to params prop"
+                        - "Fetch category data in server component"
+                        - "Add generateStaticParams for all categories"
+                        - "Add generateMetadata"
+                      isr:
+                        revalidate: 1800
+                        tags:
+                          - blog-category
+                          - "category-{slug}"
+                    
+                    - path: app/blog/tag/[slug]/page.tsx
+                      type: tag
+                      conversionSteps:
+                        - "Similar to category page"
+                      isr:
+                        revalidate: 3600
+                        tags:
+                          - blog-tag
+                          - "tag-{slug}"
+                    
+                    - path: app/blog/author/[slug]/page.tsx
+                      type: author
+                      conversionSteps:
+                        - "Similar to category page"
+                        - "Include author bio and image"
+                      isr:
+                        revalidate: 7200
+                        tags:
+                          - blog-author
+                          - "author-{slug}"
+
+  /implementation/phase-2/step-1:
+    post:
+      tags:
+        - Phase 2
+      summary: "Step 2.1 - Analyze Homepage Dependencies"
+      description: |
+        **Priority**: P0 - Critical Path
+        **Estimated Time**: 4 hours
+        **Dependencies**: Phase 1 complete
+        
+        Deep analysis of homepage (app/page.tsx) - most complex conversion.
+        1518 lines with multiple useEffect calls, stats, jobs, categories.
+        
+      operationId: analyzeHomepage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                analysis:
+                  type: object
+                  properties:
+                    file:
+                      type: string
+                      example: app/page.tsx
+                    metrics:
+                      type: object
+                      properties:
+                        totalLines:
+                          type: integer
+                          example: 1518
+                        useStateCount:
+                          type: integer
+                          example: 12
+                        useEffectCount:
+                          type: integer
+                          example: 4
+                        apiCallsCount:
+                          type: integer
+                          example: 4
+                    dataFetching:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                          service:
+                            type: string
+                          purpose:
+                            type: string
+                          canBeSsr:
+                            type: boolean
+                      example:
+                        - name: Featured Jobs
+                          service: JobService.getFeaturedJobs()
+                          purpose: "Display featured job listings"
+                          canBeSsr: true
+                        - name: Other Jobs
+                          service: JobService.getJobs()
+                          purpose: "Display regular job listings"
+                          canBeSsr: true
+                        - name: Success Stories
+                          service: successStoryService.getStories()
+                          purpose: "Display candidate success stories"
+                          canBeSsr: true
+                        - name: Homepage Stats
+                          service: StatsService.getHomepageStats()
+                          purpose: "Display job/candidate/company counts"
+                          canBeSsr: true
+                        - name: Job Categories
+                          service: JobCategoryService.getCategories()
+                          purpose: "Display category cards"
+                          canBeSsr: true
+                    clientFeatures:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          feature:
+                            type: string
+                          location:
+                            type: string
+                          extractionStrategy:
+                            type: string
+                      example:
+                        - feature: "Search form with autocomplete"
+                          location: "Lines 200-350"
+                          extractionStrategy: "Extract to HomepageSearchClient"
+                        - feature: "Job type tabs (jobs/candidates)"
+                          location: "Lines 150-200"
+                          extractionStrategy: "Extract to SearchTypeTabs"
+                        - feature: "FAQ section (lazy loaded)"
+                          location: "Lines 1400-1518"
+                          extractionStrategy: "Keep as lazy client component"
+                    refactoringPlan:
+                      type: object
+                      properties:
+                        newStructure:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              file:
+                                type: string
+                              type:
+                                type: string
+                                enum: [server, client]
+                              purpose:
+                                type: string
+                          example:
+                            - file: app/page.tsx
+                              type: server
+                              purpose: "Main server component - fetch all data"
+                            - file: app/components/homepage/HomepageSearchClient.tsx
+                              type: client
+                              purpose: "Search form with autocomplete"
+                            - file: app/components/homepage/HeroSection.tsx
+                              type: server
+                              purpose: "Static hero section"
+                            - file: app/components/homepage/StatsSection.tsx
+                              type: server
+                              purpose: "Display stats (passed as props)"
+                            - file: app/components/homepage/FeaturedJobsSection.tsx
+                              type: server
+                              purpose: "Featured jobs display"
+
+  /implementation/phase-2/step-2:
+    post:
+      tags:
+        - Phase 2
+      summary: "Step 2.2 - Create Homepage Client Components"
+      description: |
+        **Priority**: P0 - Component Extraction
+        **Estimated Time**: 8 hours
+        **Dependencies**: Step 2.1 (analysis complete)
+        
+        Extract all client-side features from homepage into separate components.
+        Critical for successful conversion.
+        
+      operationId: createHomepageClientComponents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                components:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      path:
+                        type: string
+                      directive:
+                        type: string
+                      dependencies:
+                        type: array
+                        items:
+                          type: string
+                      props:
+                        type: object
+                      complexity:
+                        type: string
+                        enum: [low, medium, high]
+                  example:
+                    - name: HomepageSearchClient
+                      path: app/components/homepage/HomepageSearchClient.tsx
+                      directive: "'use client'"
+                      dependencies:
+                        - "useState for search query"
+                        - "useState for search results"
+                        - "useDebounce for API calls"
+                        - "useRouter for navigation"
+                      props:
+                        initialSearchType:
+                          type: string
+                          default: jobs
+                      complexity: high
+                    
+                    - name: SearchTypeTabsClient
+                      path: app/components/homepage/SearchTypeTabsClient.tsx
+                      directive: "'use client'"
+                      dependencies:
+                        - "useState for active tab"
+                      props:
+                        onTypeChange:
+                          type: function
+                      complexity: low
+                    
+                    - name: JobCardInteractive
+                      path: app/components/homepage/JobCardInteractive.tsx
+                      directive: "'use client'"
+                      dependencies:
+                        - "useAuth for bookmark feature"
+                        - "useState for bookmark state"
+                      props:
+                        job:
+                          type: JobListing
+                        initialBookmarked:
+                          type: boolean
+                      complexity: medium
+                validation:
+                  type: object
+                  properties:
+                    createOrder:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Create simple components first (tabs, buttons)"
+                        - "Create medium complexity (job cards)"
+                        - "Create complex components last (search with autocomplete)"
+                    testing:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Test each component in isolation"
+                        - "Create temporary test page"
+                        - "Verify all props work correctly"
+                        - "Check TypeScript types"
+
+  /implementation/phase-2/step-3:
+    post:
+      tags:
+        - Phase 2
+      summary: "Step 2.3 - Create Homepage Server Components"
+      description: |
+        **Priority**: P0 - Server Components
+        **Estimated Time**: 6 hours
+        **Dependencies**: Step 2.2
+        
+        Create server components for static sections (hero, stats, job lists).
+        
+      operationId: createHomepageServerComponents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                components:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      path:
+                        type: string
+                      directive:
+                        type: string
+                      props:
+                        type: object
+                      fetching:
+                        type: array
+                        items:
+                          type: string
+                  example:
+                    - name: HeroSectionServer
+                      path: app/components/homepage/HeroSectionServer.tsx
+                      directive: "none (server component)"
+                      props:
+                        stats:
+                          type: HomepageStats
+                      fetching: []
+                    
+                    - name: FeaturedJobsSectionServer
+                      path: app/components/homepage/FeaturedJobsSectionServer.tsx
+                      directive: "none"
+                      props:
+                        jobs:
+                          type: JobListing[]
+                      fetching: []
+
+  /implementation/phase-2/step-4:
+    post:
+      tags:
+        - Phase 2
+      summary: "Step 2.4 - Convert Homepage to Server Component"
+      description: |
+        **Priority**: P0 - Main Conversion
+        **Estimated Time**: 10 hours
+        **Dependencies**: Steps 2.2, 2.3 complete
+        
+        Convert main homepage file to server component, orchestrating all pieces.
+        
+      operationId: convertHomepage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                conversion:
+                  type: object
+                  properties:
+                    targetFile:
+                      type: string
+                      example: app/page.tsx
+                    backupStrategy:
+                      type: object
+                      properties:
+                        createBackup:
+                          type: boolean
+                          example: true
+                        backupPath:
+                          type: string
+                          example: app/page.tsx.client.backup
+                    newStructure:
+                      type: object
+                      properties:
+                        exports:
+                          type: array
+                          items:
+                            type: string
+                          example:
+                            - "export const revalidate = 300; // 5 minutes"
+                        asyncFunctions:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              name:
+                                type: string
+                              purpose:
+                                type: string
+                          example:
+                            - name: getFeaturedJobs
+                              purpose: "Fetch featured jobs with caching"
+                            - name: getHomepageStats
+                              purpose: "Fetch stats with caching"
+                        mainComponent:
+                          type: object
+                          properties:
+                            signature:
+                              type: string
+                              example: "export default async function HomePage()"
+                            dataFetching:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - "const [featuredJobs, stats, categories] = await Promise.all([...])"
+                            rendering:
+                              type: string
+                              example: "Compose server and client components"
+                validation:
+                  type: object
+                  properties:
+                    criticalChecks:
+                      type: array
+                      items:
+                        type: string
+                      example:
+                        - "Homepage loads correctly"
+                        - "All sections render"
+                        - "Search works"
+                        - "Job cards clickable"
+                        - "Stats display correctly"
+                        - "ISR caching headers present"
+                        - "Metadata correct"
+                        - "Performance improved (compare before/after)"
+
+  /implementation/phase-3/step-1:
+    post:
+      tags:
+        - Phase 3
+      summary: "Step 3.1 - Convert Company Directory Page"
+      description: |
+        **Priority**: P1 - Company Listing
+        **Estimated Time**: 6 hours
+        **Dependencies**: Phase 2 complete
+        
+        Convert company directory to hybrid server/client approach.
+        
+      operationId: convertCompanyDirectory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                conversion:
+                  type: object
+                  properties:
+                    targetFile:
+                      type: string
+                      example: app/companies/page.tsx
+                    strategy:
+                      type: string
+                      example: "Hybrid - server for initial data, client for filters"
+                    implementation:
+                      type: object
+                      properties:
+                        serverComponent:
+                          type: object
+                          properties:
+                            path:
+                              type: string
+                              example: app/companies/page.tsx
+                            fetchInitialData:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - "const companies = await fetchCompanies({ per_page: 20 })"
+                            revalidate:
+                              type: integer
+                              example: 1800
+                        clientWrapper:
+                          type: object
+                          properties:
+                            path:
+                              type: string
+                              example: app/companies/components/CompanyDirectoryClient.tsx
+                            props:
+                              type: object
+                              properties:
+                                initialCompanies:
+                                  type: string
+                                  example: "Company[]"
+                            features:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - "Search filtering"
+                                - "Industry filter"
+                                - "Location filter"
+                                - "Sort by name/size"
+                                - "Client-side pagination"
+
+  /implementation/phase-4/step-1:
+    post:
+      tags:
+        - Phase 4
+      summary: "Step 4.1 - Convert Marketing Pages"
+      description: |
+        **Priority**: P2 - Static Content
+        **Estimated Time**: 4 hours
+        **Dependencies**: Phase 3 complete
+        
+        Convert simple marketing pages (about, for-candidates, etc.)
+        
+      operationId: convertMarketingPages
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pages:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      path:
+                        type: string
+                      complexity:
+                        type: string
+                        enum: [low, medium]
+                      revalidate:
+                        type: integer
+                      challenges:
+                        type: array
+                        items:
+                          type: string
+                  example:
+                    - path: app/about/page.tsx
+                      complexity: medium
+                      revalidate: 86400
+                      challenges:
+                        - "Uses framer-motion for animations"
+                        - "Solution: Use CSS animations or wrap animated sections"
+
+components:
+  schemas:
+    ValidationChecklist:
+      type: object
+      properties:
+        preImplementation:
+          type: array
+          items:
+            type: string
+          example:
+            - "Read and understand entire file"
+            - "List all dependencies"
+            - "Check for similar existing components"
+            - "Verify TypeScript types"
+            - "Plan component extraction"
+        duringImplementation:
+          type: array
+          items:
+            type: string
+          example:
+            - "Make one change at a time"
+            - "Test after each change"
+            - "Run lint after each file"
+            - "Verify no TypeScript errors"
+            - "Check component renders correctly"
+        postImplementation:
+          type: array
+          items:
+            type: string
+          example:
+            - "Full lint check: npm run lint"
+            - "Build check: npm run build"
+            - "Visual testing in browser"
+            - "Performance testing (Lighthouse)"
+            - "SEO validation (view source)"
+            - "ISR cache validation"
+            - "Cross-browser testing"
+        rollbackTriggers:
+          type: array
+          items:
+            type: string
+          example:
+            - "Build fails"
+            - "Tests fail"
+            - "Performance regression > 10%"
+            - "SEO metadata missing"
+            - "User-facing bugs"
+
+    GitWorkflow:
+      type: object
+      properties:
+        beforeEachStep:
+          type: array
+          items:
+            type: string
+          example:
+            - "git status (ensure clean state)"
+            - "git pull origin main"
+            - "Create feature branch: git checkout -b feat/isr-blog-posts"
+        duringImplementation:
+          type: array
+          items:
+            type: string
+          example:
+            - "Commit frequently with descriptive messages"
+            - "Follow conventional commits: feat: convert blog post to ISR"
+            - "Push to remote regularly"
+        afterEachStep:
+          type: array
+          items:
+            type: string
+          example:
+            - "git add -A"
+            - "git commit -m 'feat(blog): convert post page to server component with ISR'"
+            - "git push origin feat/isr-blog-posts"
+            - "Create PR with detailed description"
+            - "Request code review"
+
+    TestingStrategy:
+      type: object
+      properties:
+        unit:
+          type: array
+          items:
+            type: string
+          example:
+            - "Test extracted client components in isolation"
+            - "Test server-side data fetching functions"
+            - "Test error handling"
+        integration:
+          type: array
+          items:
+            type: string
+          example:
+            - "Test full page rendering"
+            - "Test client/server component interaction"
+            - "Test ISR cache behavior"
+        e2e:
+          type: array
+          items:
+            type: string
+          example:
+            - "Test complete user flows"
+            - "Test navigation between pages"
+            - "Test form submissions"
+        performance:
+          type: array
+          items:
+            type: string
+          example:
+            - "Run Lighthouse before/after"
+            - "Measure TTFB, LCP, FCP"
+            - "Monitor bundle size changes"
+        seo:
+          type: array
+          items:
+            type: string
+          example:
+            - "Validate metadata in page source"
+            - "Test with Google Rich Results"
+            - "Check structured data"
+
+externalDocs:
+  description: Next.js ISR Documentation
+  url: https://nextjs.org/docs/app/building-your-application/data-fetching/incremental-static-regeneration

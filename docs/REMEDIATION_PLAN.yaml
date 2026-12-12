@@ -1,0 +1,1367 @@
+openapi: 3.0.0
+info:
+  title: JobLumin Frontend Remediation Plan
+  description: |
+    Comprehensive implementation plan for fixing critical infinite loop vulnerabilities,
+    polling issues, and post-login flow problems in the JobLumin Next.js application.
+    
+    **Severity Levels:**
+    - CRITICAL: Immediate production issues causing system degradation
+    - WARNING: Potential issues requiring attention before next release
+    - INFO: Best practice improvements for long-term maintainability
+  version: 1.0.0
+  contact:
+    name: Senior Development Manager
+    email: devmanager@joblumin.com
+  x-project:
+    repository: https://github.com/joblumin/nextdashboard
+    branch: feature/infinite-loop-fixes
+    jira-epic: JLUM-2345
+
+servers:
+  - url: http://localhost:3000
+    description: Development environment
+  - url: https://www.joblumin.com
+    description: Production environment
+
+tags:
+  - name: Critical Issues
+    description: Must fix before deployment
+  - name: Warning Issues
+    description: Fix in current sprint
+  - name: Testing
+    description: Test procedures and validation
+  - name: Rollout
+    description: Deployment and monitoring
+
+paths:
+  /issues/critical/01-useeffect-infinite-loop:
+    post:
+      tags:
+        - Critical Issues
+      summary: Fix useEffect Infinite Loop in Jobs Page
+      description: |
+        **Severity:** 🔴 CRITICAL
+        **Impact:** Infinite re-renders, excessive API calls, browser performance degradation
+        **Priority:** P0 - Fix immediately
+        
+        **Root Cause:**
+        The useEffect at line 110-119 depends on `filters` object, which is modified by
+        multiple other useEffects and handlers, creating a circular dependency loop.
+        
+        **Files Affected:**
+        - app/user/jobs/page.tsx (lines 110-156)
+        - hooks/useJobs.ts (verification only)
+      
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  example: app/user/jobs/page.tsx
+                changes:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/CodeChange'
+      
+      responses:
+        '200':
+          description: Implementation complete
+          content:
+            application/yaml:
+              schema:
+                $ref: '#/components/schemas/ImplementationResult'
+      
+      x-implementation:
+        estimatedTime: 2 hours
+        assignee: Senior Frontend Developer
+        blockers: []
+        dependencies: []
+        
+        steps:
+          - step: 1
+            title: Add request deduplication state
+            file: app/user/jobs/page.tsx
+            location:
+              lineStart: 73
+              lineEnd: 86
+            action: ADD_AFTER
+            code: |
+              const [filters, setFilters] = useState<JobSearchFilters>({
+                per_page: 5,
+                page: 1,
+                search: searchKeywordFromUrl,
+                skills: skillsFromUrl ? [skillsFromUrl] : undefined,
+                category_id: undefined,
+                location: locationFromUrl || undefined,
+                job_type: jobTypeFromUrl ? [jobTypeFromUrl] : undefined,
+                location_type: locationTypeFromUrl || undefined,
+                experience_level: experienceLevelFromUrl ? [experienceLevelFromUrl] : undefined,
+              });
+              
+              // ADD THIS: Deduplication state to prevent duplicate searches
+              const [lastSearchKey, setLastSearchKey] = useState<string>('');
+              const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+            
+            reasoning: |
+              Adding deduplication prevents the same search from executing multiple times
+              within a short time window. The timeout ref enables debouncing.
+          
+          - step: 2
+            title: Refactor main search useEffect with deduplication
+            file: app/user/jobs/page.tsx
+            location:
+              lineStart: 110
+              lineEnd: 119
+            action: REPLACE
+            before: |
+              // Load jobs on component mount and when filters change
+              // But wait for category lookup to complete if there's a category parameter
+              useEffect(() => {
+                // If there's a category parameter but no category_id in filters yet, wait
+                if (categorySlugFromUrl && !filters.category_id) {
+                  logger.debug('📋 Jobs page: Waiting for category lookup to complete before searching...');
+                  return;
+                }
+
+                logger.debug('🚀 Jobs page: About to search jobs with filters:', filters);
+                searchJobs(filters);
+              }, [filters, categorySlugFromUrl]);
+            
+            after: |
+              // Load jobs on component mount and when filters change
+              // Includes deduplication and debouncing to prevent infinite loops
+              useEffect(() => {
+                // If there's a category parameter but no category_id in filters yet, wait
+                if (categorySlugFromUrl && !filters.category_id) {
+                  logger.debug('📋 Jobs page: Waiting for category lookup to complete before searching...');
+                  return;
+                }
+
+                // Clear existing timeout
+                if (searchTimeoutRef.current) {
+                  clearTimeout(searchTimeoutRef.current);
+                }
+
+                // Create stable search key for deduplication
+                const searchKey = JSON.stringify({
+                  ...filters,
+                  // Round timestamp to nearest second for deduplication window
+                  timestamp: Math.floor(Date.now() / 1000)
+                }, Object.keys(filters).sort());
+
+                // Prevent duplicate searches within 1 second window
+                if (searchKey === lastSearchKey) {
+                  logger.debug('🚫 Jobs page: Skipping duplicate search (same filters within 1s)');
+                  return;
+                }
+
+                // Debounce search by 150ms to allow filters to stabilize
+                searchTimeoutRef.current = setTimeout(() => {
+                  logger.debug('🚀 Jobs page: Executing search with filters:', filters);
+                  setLastSearchKey(searchKey);
+                  searchJobs(filters);
+                }, 150);
+
+                // Cleanup timeout on unmount
+                return () => {
+                  if (searchTimeoutRef.current) {
+                    clearTimeout(searchTimeoutRef.current);
+                  }
+                };
+              }, [filters, categorySlugFromUrl, searchJobs, lastSearchKey]);
+            
+            reasoning: |
+              1. Adds searchJobs to dependency array (required by React)
+              2. Creates stable search key using sorted JSON stringify
+              3. Compares with last search to prevent duplicates
+              4. Debounces by 150ms to allow multiple filter changes to batch
+              5. Cleanup timeout on unmount to prevent memory leaks
+          
+          - step: 3
+            title: Convert filter updates to use updater function
+            file: app/user/jobs/page.tsx
+            location:
+              lineStart: 139
+              lineEnd: 156
+            action: REPLACE
+            before: |
+              // Keep filters in sync with URL search param
+              useEffect(() => {
+                setSearchKeyword(searchKeywordFromUrl);
+                const newFilters = {
+                  ...filters,
+                  search: searchKeywordFromUrl,
+                  page: 1,
+                  skills: skillsFromUrl ? [skillsFromUrl] : undefined,
+                  location: locationFromUrl || undefined,
+                  job_type: jobTypeFromUrl ? [jobTypeFromUrl] : undefined,
+                  location_type: locationTypeFromUrl || undefined,
+                  experience_level: experienceLevelFromUrl ? [experienceLevelFromUrl] : undefined,
+                };
+                setFilters(newFilters);
+              }, [searchKeywordFromUrl, skillsFromUrl, locationFromUrl, jobTypeFromUrl, locationTypeFromUrl, experienceLevelFromUrl]);
+            
+            after: |
+              // Keep filters in sync with URL search param
+              // Uses updater function to prevent race conditions
+              useEffect(() => {
+                setSearchKeyword(searchKeywordFromUrl);
+                
+                // Use updater function to ensure we have latest state
+                setFilters(prev => ({
+                  ...prev,
+                  search: searchKeywordFromUrl,
+                  page: 1,
+                  skills: skillsFromUrl ? [skillsFromUrl] : undefined,
+                  location: locationFromUrl || undefined,
+                  job_type: jobTypeFromUrl ? [jobTypeFromUrl] : undefined,
+                  location_type: locationTypeFromUrl || undefined,
+                  experience_level: experienceLevelFromUrl ? [experienceLevelFromUrl] : undefined,
+                }));
+              }, [searchKeywordFromUrl, skillsFromUrl, locationFromUrl, jobTypeFromUrl, locationTypeFromUrl, experienceLevelFromUrl]);
+            
+            reasoning: |
+              Using updater function prevents race conditions when multiple state updates
+              occur rapidly. This ensures we always work with the latest state.
+          
+          - step: 4
+            title: Fix category lookup filter update
+            file: app/user/jobs/page.tsx
+            location:
+              lineStart: 196
+              lineEnd: 210
+            action: VERIFY_CORRECT
+            currentCode: |
+              setCategoryId(category.id);
+              setCategoryName(category.name);
+
+              setFilters((prev: JobSearchFilters) => {
+                const newFilters = {
+                  ...prev,
+                  category_id: category.id,
+                  page: 1
+                };
+                logger.debug('🔄 Jobs page: Updated filters via API:', newFilters);
+                logger.debug('🎯 Jobs page: Category filter will be applied with ID:', category.id);
+                return newFilters;
+              });
+            
+            status: ALREADY_CORRECT
+            reasoning: |
+              This code already uses updater function correctly. No changes needed.
+              Including in plan for completeness of audit.
+      
+      x-testing:
+        unit:
+          - test: Verify deduplication prevents duplicate searches
+            file: __tests__/pages/user/jobs/page.test.tsx
+            description: |
+              Test that rapid filter changes only trigger one API call
+            code: |
+              it('should deduplicate rapid filter changes', async () => {
+                const mockSearchJobs = jest.fn();
+                (useJobSearch as jest.Mock).mockReturnValue({
+                  searchJobs: mockSearchJobs,
+                  jobs: [],
+                  loading: false,
+                  error: null
+                });
+
+                render(<JobsPageContent />);
+                
+                // Simulate rapid filter changes
+                const filterMenu = screen.getByTestId('job-filter-menu');
+                fireEvent.change(filterMenu, { target: { value: 'filter1' } });
+                fireEvent.change(filterMenu, { target: { value: 'filter2' } });
+                fireEvent.change(filterMenu, { target: { value: 'filter3' } });
+                
+                // Wait for debounce
+                await waitFor(() => {
+                  expect(mockSearchJobs).toHaveBeenCalledTimes(1);
+                }, { timeout: 300 });
+              });
+        
+        integration:
+          - test: Monitor API call frequency
+            tool: Browser DevTools Network Tab
+            steps:
+              - Open /user/jobs page
+              - Open Network tab
+              - Filter for '/api/jobs' requests
+              - Apply multiple filters rapidly
+              - Verify only 1-2 API calls made (not 10+)
+          
+          - test: Check for infinite loop indicators
+            tool: React DevTools Profiler
+            steps:
+              - Enable Profiler recording
+              - Navigate to /user/jobs
+              - Let page sit for 10 seconds
+              - Check render count for JobsPageContent
+              - Should be < 5 renders, not 100+
+        
+        performance:
+          - metric: API calls per filter change
+            threshold: "≤ 1 call per change"
+            measurement: "Network tab request count"
+          
+          - metric: Component re-renders
+            threshold: "< 5 renders on mount"
+            measurement: "React DevTools Profiler"
+          
+          - metric: Memory growth over 1 minute
+            threshold: "< 10MB increase"
+            measurement: "Chrome Task Manager"
+
+  /issues/critical/02-missing-apply-handler:
+    post:
+      tags:
+        - Critical Issues
+      summary: Add apply=true Query Parameter Handler
+      description: |
+        **Severity:** 🔴 CRITICAL
+        **Impact:** Poor UX - users must manually click Apply after login
+        **Priority:** P0 - Fix immediately
+        
+        **Root Cause:**
+        When unauthenticated users click Apply, they're redirected to login with
+        `?apply=true` in return URL, but there's no handler to auto-open the modal
+        after successful login.
+        
+        **Files Affected:**
+        - app/user/jobs/[jobId]/[jobSlug]/JobDetailClient.tsx
+      
+      x-implementation:
+        estimatedTime: 1.5 hours
+        assignee: Senior Frontend Developer
+        blockers: []
+        dependencies:
+          - Requires useSearchParams from next/navigation
+        
+        steps:
+          - step: 1
+            title: Import useSearchParams
+            file: app/user/jobs/[jobId]/[jobSlug]/JobDetailClient.tsx
+            location:
+              lineStart: 1
+              lineEnd: 27
+            action: ADD_IMPORT
+            code: |
+              import { useSearchParams } from 'next/navigation';
+            
+            reasoning: Need to access URL query parameters
+          
+          - step: 2
+            title: Add query parameter reading and auto-apply state
+            file: app/user/jobs/[jobId]/[jobSlug]/JobDetailClient.tsx
+            location:
+              lineStart: 130
+              lineEnd: 142
+            action: ADD_AFTER
+            code: |
+              // Existing state declarations
+              const [isApplicationModalOpen, setIsApplicationModalOpen] = useState(false);
+              const [hasApplied, setHasApplied] = useState(job.has_applied || false);
+              const [applicationStatus, setApplicationStatus] = useState<string | null>((job as any).application_status || null);
+              const [isApplying, setIsApplying] = useState(false);
+              
+              // ADD THESE: Handle auto-apply from URL parameter
+              const searchParams = useSearchParams();
+              const shouldAutoApply = searchParams.get('apply') === 'true';
+              const [hasTriggeredAutoApply, setHasTriggeredAutoApply] = useState(false);
+            
+            reasoning: |
+              - Read apply=true from URL query params
+              - Track whether we've already triggered auto-apply to prevent re-trigger
+          
+          - step: 3
+            title: Add auto-apply useEffect
+            file: app/user/jobs/[jobId]/[jobSlug]/JobDetailClient.tsx
+            location:
+              lineStart: 230
+              lineEnd: 232
+            action: ADD_BEFORE
+            code: |
+              // Auto-open application modal when returning from login with ?apply=true
+              useEffect(() => {
+                // Only trigger if all conditions met
+                if (
+                  shouldAutoApply && 
+                  isAuthenticated && 
+                  !authLoading &&
+                  userRole === 'candidate' && 
+                  !hasApplied &&
+                  !hasTriggeredAutoApply &&
+                  !isApplicationModalOpen
+                ) {
+                  logger.debug('🎯 Auto-opening application modal from ?apply=true parameter');
+                  
+                  // Open the application modal
+                  setIsApplicationModalOpen(true);
+                  setHasTriggeredAutoApply(true);
+                  
+                  // Remove query parameter from URL to prevent re-trigger on refresh
+                  if (typeof window !== 'undefined') {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('apply');
+                    window.history.replaceState(null, '', url.toString());
+                  }
+                  
+                  // Track analytics event
+                  trackEvent('auto_apply_triggered', {
+                    job_id: job.id.toString(),
+                    source: 'login_redirect',
+                    page: 'job_detail'
+                  });
+                }
+              }, [
+                shouldAutoApply, 
+                isAuthenticated, 
+                authLoading,
+                userRole, 
+                hasApplied, 
+                hasTriggeredAutoApply,
+                isApplicationModalOpen,
+                job.id,
+                trackEvent
+              ]);
+
+              // Existing handleApplyNow function...
+            
+            reasoning: |
+              1. Checks all necessary conditions before auto-opening modal
+              2. Prevents duplicate triggers with hasTriggeredAutoApply flag
+              3. Removes query param to prevent re-trigger on refresh
+              4. Tracks analytics for monitoring
+              5. Waits for auth to load to avoid race conditions
+          
+          - step: 4
+            title: Add user-facing toast for auto-apply
+            file: app/user/jobs/[jobId]/[jobSlug]/JobDetailClient.tsx
+            location:
+              lineStart: 230
+              lineEnd: 232
+            action: MODIFY_IN_USEEFFECT
+            code: |
+              // Inside the auto-apply useEffect, after setIsApplicationModalOpen
+              
+              // Show friendly toast to user
+              addToast({
+                type: 'info',
+                title: 'Ready to Apply',
+                message: 'Complete your application below',
+                duration: 3000
+              });
+            
+            reasoning: |
+              Provides user feedback that the auto-apply worked as expected.
+              Improves UX by confirming the flow completion.
+      
+      x-testing:
+        unit:
+          - test: Verify apply=true opens modal
+            file: __tests__/user/jobs/[jobId]/[jobSlug]/JobDetailClient.test.tsx
+            code: |
+              it('should auto-open application modal with apply=true param', async () => {
+                const mockSearchParams = new URLSearchParams('apply=true');
+                (useSearchParams as jest.Mock).mockReturnValue(mockSearchParams);
+                (useAuth as jest.Mock).mockReturnValue({
+                  isAuthenticated: true,
+                  isLoading: false,
+                  user: { role: 'candidate' }
+                });
+
+                render(<JobDetailClient job={mockJob} similarJobs={[]} />);
+                
+                await waitFor(() => {
+                  expect(screen.getByTestId('application-modal')).toBeInTheDocument();
+                });
+              });
+          
+          - test: Verify apply=true removed from URL
+            file: __tests__/user/jobs/[jobId]/[jobSlug]/JobDetailClient.test.tsx
+            code: |
+              it('should remove apply param after triggering', async () => {
+                const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
+                const mockSearchParams = new URLSearchParams('apply=true');
+                (useSearchParams as jest.Mock).mockReturnValue(mockSearchParams);
+
+                render(<JobDetailClient job={mockJob} similarJobs={[]} />);
+                
+                await waitFor(() => {
+                  expect(replaceStateSpy).toHaveBeenCalledWith(
+                    null, 
+                    '', 
+                    expect.not.stringContaining('apply=true')
+                  );
+                });
+              });
+        
+        e2e:
+          - test: Complete login-to-apply flow
+            tool: Playwright
+            file: e2e/job-application-flow.spec.ts
+            code: |
+              test('should auto-open application modal after login redirect', async ({ page }) => {
+                // Navigate to job detail as guest
+                await page.goto('/user/jobs/123/software-engineer');
+                
+                // Click Apply button
+                await page.click('button:has-text("Apply Now")');
+                
+                // Should redirect to login with return URL
+                await expect(page).toHaveURL(/\/login\?redirect=.*apply%3Dtrue/);
+                
+                // Fill login form
+                await page.fill('input[name="email"]', 'test@example.com');
+                await page.fill('input[name="password"]', 'password');
+                await page.click('button[type="submit"]');
+                
+                // Should redirect back to job with apply=true
+                await expect(page).toHaveURL(/\/user\/jobs\/123\/.*\?apply=true/);
+                
+                // Application modal should auto-open
+                await expect(page.locator('[data-testid="application-modal"]')).toBeVisible();
+                
+                // URL should have apply=true removed
+                await page.waitForTimeout(500);
+                await expect(page).toHaveURL(/\/user\/jobs\/123\/[^?]*$/);
+              });
+        
+        integration:
+          - test: Manual flow verification
+            steps:
+              - Log out if authenticated
+              - Navigate to any job detail page
+              - Click "Apply Now" button
+              - Note the redirect URL contains ?apply=true
+              - Complete login
+              - Verify modal auto-opens immediately
+              - Refresh page - modal should NOT auto-open again
+              - Check URL - ?apply=true should be removed
+
+  /issues/critical/03-polling-burst-leak:
+    post:
+      tags:
+        - Critical Issues
+      summary: Fix Polling Service Burst Mode Memory Leak
+      description: |
+        **Severity:** 🔴 CRITICAL
+        **Impact:** Memory leak, excessive API calls, browser slowdown
+        **Priority:** P0 - Fix immediately
+        
+        **Root Cause:**
+        Burst mode uses timestamp-based keys, creating unique entries for each trigger.
+        Old timers don't clear if component unmounts during burst, causing accumulation.
+        
+        **Files Affected:**
+        - app/services/centralizedPollingService.ts
+      
+      x-implementation:
+        estimatedTime: 1.5 hours
+        assignee: Senior Frontend Developer
+        blockers: []
+        dependencies: []
+        
+        steps:
+          - step: 1
+            title: Change burst key to consistent format
+            file: app/services/centralizedPollingService.ts
+            location:
+              lineStart: 195
+              lineEnd: 230
+            action: REPLACE
+            before: |
+              public triggerBurstMode(dataType: DataType): void {
+                // Block if polling is paused
+                if (this.pausedPolling.has(dataType)) {
+                  return;
+                }
+                
+                // Timestamp-based key creates new entry each time
+                const burstKey = `${dataType}_burst_${Date.now()}`;
+            
+            after: |
+              public triggerBurstMode(dataType: DataType): void {
+                // Block if polling is paused
+                if (this.pausedPolling.has(dataType)) {
+                  logger.debug(`🚫 Burst mode blocked - polling paused for ${dataType}`);
+                  return;
+                }
+                
+                // Block if already in burst mode
+                if (this.activeBursts.has(dataType)) {
+                  logger.debug(`🚫 Burst mode already active for ${dataType}, skipping...`);
+                  return;
+                }
+                
+                // Use consistent key (no timestamp) to prevent accumulation
+                const burstKey = `${dataType}_burst`;
+                
+                // Clear any existing burst timer for this data type
+                if (this.pollingIntervals.has(burstKey)) {
+                  logger.debug(`🧹 Clearing existing burst timer for ${dataType}`);
+                  clearInterval(this.pollingIntervals.get(burstKey)!);
+                  this.pollingIntervals.delete(burstKey);
+                }
+                
+                // Mark as active
+                this.activeBursts.add(dataType);
+            
+            reasoning: |
+              1. Consistent key prevents multiple burst timers for same data type
+              2. Check if already bursting to prevent duplicate triggers
+              3. Clear existing timer before starting new one
+              4. Better logging for debugging
+          
+          - step: 2
+            title: Add cleanup on visibility hidden
+            file: app/services/centralizedPollingService.ts
+            location:
+              lineStart: 96
+              lineEnd: 110
+            action: REPLACE
+            before: |
+              // Setup visibility change handler with immediate refresh on return
+              if (typeof document !== 'undefined') {
+                document.addEventListener('visibilitychange', () => {
+                  if (!document.hidden) {
+                    // Immediate refresh for all active data types
+                    this.subscribers.forEach((_, dataType) => {
+                      this.fetchData(dataType, true);
+                    });
+                  }
+                });
+              }
+            
+            after: |
+              // Setup visibility change handler with cleanup and refresh
+              if (typeof document !== 'undefined') {
+                document.addEventListener('visibilitychange', () => {
+                  if (document.hidden) {
+                    // Clean up burst timers when tab hidden to save resources
+                    this.pollingIntervals.forEach((timer, key) => {
+                      if (key.includes('_burst')) {
+                        logger.debug(`🧹 Clearing burst timer on tab hidden: ${key}`);
+                        clearInterval(timer);
+                        this.pollingIntervals.delete(key);
+                      }
+                    });
+                    this.activeBursts.clear();
+                  } else {
+                    // Immediate refresh for all active data types when tab visible
+                    this.subscribers.forEach((_, dataType) => {
+                      this.fetchData(dataType, true);
+                    });
+                  }
+                });
+              }
+            
+            reasoning: |
+              Clean up burst timers when tab is hidden to:
+              1. Prevent memory leaks from abandoned timers
+              2. Save battery/CPU on mobile devices
+              3. Stop unnecessary network requests
+          
+          - step: 3
+            title: Add proper cleanup to triggerBurstMode
+            file: app/services/centralizedPollingService.ts
+            location:
+              lineStart: 214
+              lineEnd: 230
+            action: REPLACE
+            before: |
+              // Schedule remaining bursts
+              const burstTimer = setInterval(() => {
+                if (burstCount >= maxBursts) {
+                  clearInterval(burstTimer);
+                  this.pollingIntervals.delete(burstKey);
+                  this.activeBursts.delete(dataType);
+                  return;
+                }
+                
+                // Skip burst if previous request still in-flight
+                if (this.inFlightRequests.has(dataType)) {
+                  return;
+                }
+                
+                burstCount++;
+                this.fetchData(dataType, true);
+              }, burstInterval);
+              
+              this.pollingIntervals.set(burstKey, burstTimer);
+            
+            after: |
+              // Schedule remaining bursts with proper cleanup
+              const burstTimer = setInterval(() => {
+                if (burstCount >= maxBursts) {
+                  logger.debug(`✅ Burst mode complete for ${dataType} (${maxBursts} requests)`);
+                  clearInterval(burstTimer);
+                  this.pollingIntervals.delete(burstKey);
+                  this.activeBursts.delete(dataType);
+                  return;
+                }
+                
+                // Skip burst if previous request still in-flight
+                if (this.inFlightRequests.has(dataType)) {
+                  logger.debug(`⏭️ Skipping burst - previous request in-flight for ${dataType}`);
+                  return;
+                }
+                
+                burstCount++;
+                logger.debug(`📡 Burst ${burstCount}/${maxBursts} for ${dataType}`);
+                this.fetchData(dataType, true);
+              }, burstInterval);
+              
+              this.pollingIntervals.set(burstKey, burstTimer);
+              logger.debug(`🚀 Burst mode started for ${dataType} - ${maxBursts} requests over ${(maxBursts * burstInterval) / 1000}s`);
+            
+            reasoning: |
+              Better logging helps debug burst behavior in production
+          
+          - step: 4
+            title: Add pauseTimers tracking map
+            file: app/services/centralizedPollingService.ts
+            location:
+              lineStart: 64
+              lineEnd: 75
+            action: ADD_AFTER
+            code: |
+              // Track last fetch time for deduplication
+              private lastFetchTimes: Map<DataType, Date> = new Map();
+              
+              // In-flight request tracking for coalescing
+              private inFlightRequests: Map<DataType, Promise<any>> = new Map();
+              
+              // Subscriber management
+              private subscribers: Map<DataType, Set<SubscriberCallback>> = new Map();
+              
+              // Cache for recent data
+              private cache: Map<DataType, CacheEntry> = new Map();
+              
+              // Error tracking for circuit breaker pattern
+              private failureCount: Map<DataType, number> = new Map();
+              private pausedPolling: Set<DataType> = new Set();
+              
+              // ADD THIS: Track pause timers to allow cleanup
+              private pauseTimers: Map<DataType, NodeJS.Timeout> = new Map();
+              
+              // Burst mode tracking to prevent concurrent bursts
+              private activeBursts: Set<DataType> = new Set();
+            
+            reasoning: Need to track pause timers for proper cleanup
+          
+          - step: 5
+            title: Update circuit breaker to use pauseTimers
+            file: app/services/centralizedPollingService.ts
+            location:
+              lineStart: 285
+              lineEnd: 305
+            action: REPLACE
+            before: |
+              // Circuit breaker: Pause after 3 consecutive failures
+              if (failures >= 3) {
+                logger.error(`🚨 Centralized polling failed 3x for ${dataType}, pausing for 5 minutes...`);
+                this.pausedPolling.add(dataType);
+                
+                // Trigger event for components to fall back to direct polling
+                window.dispatchEvent(new CustomEvent('centralized-polling-failed', { 
+                  detail: { type: dataType, failures } 
+                }));
+                
+                // Resume after 5 minutes
+                setTimeout(() => {
+                  this.pausedPolling.delete(dataType);
+                  this.failureCount.set(dataType, 0);
+                }, 300000);
+              }
+            
+            after: |
+              // Circuit breaker: Pause after 3 consecutive failures
+              if (failures >= 3) {
+                logger.error(`🚨 Centralized polling failed 3x for ${dataType}, pausing for 5 minutes...`);
+                this.pausedPolling.add(dataType);
+                
+                // Clear existing pause timer if any
+                if (this.pauseTimers.has(dataType)) {
+                  clearTimeout(this.pauseTimers.get(dataType)!);
+                  this.pauseTimers.delete(dataType);
+                }
+                
+                // Trigger event for components to fall back to direct polling
+                window.dispatchEvent(new CustomEvent('centralized-polling-failed', { 
+                  detail: { type: dataType, failures } 
+                }));
+                
+                // Resume after 5 minutes with tracked timer
+                const pauseTimer = setTimeout(() => {
+                  logger.info(`🔄 Resuming polling for ${dataType} after circuit breaker pause`);
+                  this.pausedPolling.delete(dataType);
+                  this.failureCount.set(dataType, 0);
+                  this.pauseTimers.delete(dataType);
+                }, 300000);
+                
+                this.pauseTimers.set(dataType, pauseTimer);
+              }
+            
+            reasoning: |
+              Track pause timers so they can be cleaned up on service destroy
+          
+          - step: 6
+            title: Update cleanup method
+            file: app/services/centralizedPollingService.ts
+            location:
+              lineStart: 575
+              lineEnd: 590
+            action: REPLACE
+            before: |
+              /**
+               * Cleanup all polling and subscriptions
+               */
+              cleanup(): void {
+                // Clear all intervals
+                this.pollingIntervals.forEach((timer) => clearInterval(timer));
+                this.pollingIntervals.clear();
+                
+                // Clear all data
+                this.subscribers.clear();
+                this.inFlightRequests.clear();
+                this.lastFetchTimes.clear();
+                this.cache.clear();
+              }
+            
+            after: |
+              /**
+               * Cleanup all polling and subscriptions
+               */
+              cleanup(): void {
+                logger.info('🧹 Cleaning up centralized polling service');
+                
+                // Clear all polling intervals (including burst timers)
+                this.pollingIntervals.forEach((timer, key) => {
+                  clearInterval(timer);
+                  logger.debug(`Cleared interval: ${key}`);
+                });
+                this.pollingIntervals.clear();
+                
+                // Clear all pause timers
+                this.pauseTimers.forEach((timer, dataType) => {
+                  clearTimeout(timer);
+                  logger.debug(`Cleared pause timer: ${dataType}`);
+                });
+                this.pauseTimers.clear();
+                
+                // Clear all data structures
+                this.subscribers.clear();
+                this.inFlightRequests.clear();
+                this.lastFetchTimes.clear();
+                this.cache.clear();
+                this.activeBursts.clear();
+                this.pausedPolling.clear();
+                this.failureCount.clear();
+                
+                logger.info('✅ Centralized polling service cleanup complete');
+              }
+            
+            reasoning: |
+              Comprehensive cleanup prevents memory leaks on service destroy
+      
+      x-testing:
+        unit:
+          - test: Verify burst mode prevents duplicate triggers
+            file: __tests__/services/centralizedPollingService.test.ts
+            code: |
+              it('should prevent duplicate burst mode triggers', () => {
+                const service = CentralizedPollingService.getInstance();
+                const fetchSpy = jest.spyOn(service as any, 'fetchData');
+                
+                // Trigger burst mode twice rapidly
+                service.triggerBurstMode('connections');
+                service.triggerBurstMode('connections');
+                
+                // Should only have one burst active
+                const stats = service.getStats();
+                const burstKeys = stats.activePolling.filter(k => k.includes('burst'));
+                expect(burstKeys.length).toBe(1);
+              });
+          
+          - test: Verify cleanup clears all timers
+            file: __tests__/services/centralizedPollingService.test.ts
+            code: |
+              it('should cleanup all timers on destroy', () => {
+                const service = CentralizedPollingService.getInstance();
+                
+                // Start burst mode and regular polling
+                service.subscribe('connections', jest.fn());
+                service.triggerBurstMode('connections');
+                
+                // Cleanup
+                service.cleanup();
+                
+                // Verify all timers cleared
+                const stats = service.getStats();
+                expect(stats.activePolling.length).toBe(0);
+              });
+        
+        integration:
+          - test: Memory leak detection
+            tool: Chrome DevTools Memory Profiler
+            steps:
+              - Open /user/jobs page
+              - Take heap snapshot (Snapshot 1)
+              - Trigger burst mode by rapid navigation
+              - Wait 2 minutes
+              - Take heap snapshot (Snapshot 2)
+              - Compare snapshots
+              - Verify setInterval/setTimeout objects not accumulating
+          
+          - test: Burst mode API call verification
+            tool: Browser Network Tab
+            steps:
+              - Clear network log
+              - Trigger burst mode (e.g., accepting connection)
+              - Count API calls over next 30 seconds
+              - Should see exactly 6 requests, not 12+
+
+  /issues/warning/04-filter-state-mutation:
+    post:
+      tags:
+        - Warning Issues
+      summary: Consolidate Filter State Updates
+      description: |
+        **Severity:** 🟡 WARNING
+        **Impact:** Race conditions, inconsistent filter state
+        **Priority:** P1 - Fix this sprint
+        
+        Mixed usage of direct state spread vs updater function.
+      
+      x-implementation:
+        estimatedTime: 1 hour
+        assignee: Mid-level Frontend Developer
+        
+        steps:
+          - step: 1
+            title: Convert all setFilters to use updater function
+            file: app/user/jobs/page.tsx
+            action: SEARCH_AND_REPLACE
+            pattern: "setFilters\\({[^}]*\\}\\)"
+            replacement: "setFilters(prev => ({...prev, /* NEW_VALUES */}))"
+            locations:
+              - line: 278
+              - line: 335
+              - line: 388
+            
+            reasoning: Ensures atomic updates, prevents race conditions
+
+  /issues/warning/05-autoapply-guards:
+    post:
+      tags:
+        - Warning Issues
+      summary: Simplify AutoApplyHandler Guard Logic
+      description: |
+        **Severity:** 🟡 WARNING
+        **Impact:** Over-engineered, potential desync
+        **Priority:** P1 - Fix this sprint
+        
+        Three separate guard systems for preventing duplicate applications.
+      
+      x-implementation:
+        estimatedTime: 1 hour
+        assignee: Mid-level Frontend Developer
+        
+        steps:
+          - step: 1
+            title: Remove redundant autoApplyManager
+            file: app/components/jobs/AutoApplyHandler.tsx
+            location:
+              lineStart: 50
+              lineEnd: 68
+            action: REMOVE
+            reasoning: safeJobApplication handles all deduplication needs
+
+  /issues/warning/06-middleware-redirect-tracking:
+    post:
+      tags:
+        - Warning Issues
+      summary: Add Middleware Redirect Loop Protection
+      description: |
+        **Severity:** 🟡 WARNING
+        **Impact:** Potential infinite redirect loops
+        **Priority:** P1 - Fix this sprint
+      
+      x-implementation:
+        estimatedTime: 45 minutes
+        assignee: Senior Backend Developer
+        
+        steps:
+          - step: 1
+            title: Add redirect attempt tracking cookie
+            file: middleware.ts
+            location:
+              lineStart: 1
+              lineEnd: 10
+            action: ADD_CONSTANTS
+            code: |
+              const REDIRECT_TRACKING_COOKIE = 'redirect_attempts';
+              const MAX_REDIRECT_ATTEMPTS = 2;
+
+  /issues/warning/07-polling-circuit-breaker:
+    post:
+      tags:
+        - Warning Issues
+      summary: Fix Polling Circuit Breaker Cleanup
+      description: |
+        **Severity:** 🟡 WARNING  
+        **Impact:** Orphaned setTimeout timers
+        **Priority:** P1 - Fix this sprint
+        
+        Already addressed in Critical Issue #3.
+      
+      x-implementation:
+        status: COMPLETED_IN_ISSUE_03
+        reference: /issues/critical/03-polling-burst-leak
+
+components:
+  schemas:
+    CodeChange:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [ADD, REPLACE, REMOVE, ADD_IMPORT, ADD_AFTER, ADD_BEFORE]
+        location:
+          type: object
+          properties:
+            lineStart:
+              type: integer
+            lineEnd:
+              type: integer
+        before:
+          type: string
+          description: Code before change (for REPLACE)
+        after:
+          type: string
+          description: Code after change
+        reasoning:
+          type: string
+          description: Why this change is necessary
+    
+    ImplementationResult:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [success, failed, partial]
+        filesModified:
+          type: array
+          items:
+            type: string
+        testsRun:
+          type: integer
+        testsPassed:
+          type: integer
+        coverage:
+          type: number
+          format: float
+        issues:
+          type: array
+          items:
+            type: string
+
+x-rollout-plan:
+  phases:
+    - phase: 1
+      title: Critical Fixes Implementation
+      duration: 1 day
+      tasks:
+        - Create feature branch: feature/infinite-loop-fixes
+        - Implement Issue #1 - useEffect infinite loop fix
+        - Implement Issue #2 - apply=true handler
+        - Implement Issue #3 - polling burst leak
+        - Run unit tests
+        - Run integration tests
+        - Code review with 2+ senior developers
+      
+      exitCriteria:
+        - All critical issues fixed
+        - Unit tests passing
+        - No new ESLint errors
+        - Manual testing completed
+      
+      rollback:
+        - Git revert to main branch
+        - Clear localStorage on affected users
+        - Monitor error rates
+    
+    - phase: 2
+      title: Warning Issues Implementation  
+      duration: 1 day
+      tasks:
+        - Implement Issues #4-7
+        - Add comprehensive tests
+        - Performance benchmarking
+        - Documentation updates
+      
+      exitCriteria:
+        - All warning issues resolved
+        - Performance improvements verified
+        - Documentation complete
+    
+    - phase: 3
+      title: Staging Deployment
+      duration: 0.5 days
+      tasks:
+        - Deploy to staging environment
+        - Run full E2E test suite
+        - Performance profiling
+        - Security scan
+        - Accessibility audit
+      
+      exitCriteria:
+        - All E2E tests pass
+        - Performance metrics within thresholds
+        - No security vulnerabilities
+        - WCAG AA compliance
+    
+    - phase: 4
+      title: Production Deployment
+      duration: 0.5 days
+      strategy: Blue-Green Deployment
+      tasks:
+        - Deploy to 10% of users (canary)
+        - Monitor for 2 hours
+        - Deploy to 50% of users
+        - Monitor for 2 hours  
+        - Deploy to 100% of users
+      
+      monitoring:
+        - API call frequency per user
+        - Error rate
+        - Page load times
+        - Memory usage
+        - User engagement metrics
+      
+      rollback:
+        trigger: Error rate > 1% OR Performance degradation > 20%
+        steps:
+          - Route traffic to previous version
+          - Notify team
+          - Investigate issues
+          - Fix and redeploy
+
+x-testing-strategy:
+  levels:
+    unit:
+      framework: Jest + React Testing Library
+      coverage: ">= 80%"
+      files:
+        - __tests__/pages/user/jobs/page.test.tsx
+        - __tests__/services/centralizedPollingService.test.ts
+        - __tests__/user/jobs/[jobId]/[jobSlug]/JobDetailClient.test.tsx
+      
+      commands:
+        run: npm test
+        coverage: npm test -- --coverage
+        watch: npm test -- --watch
+    
+    integration:
+      framework: Playwright
+      browser: [chromium, firefox, webkit]
+      files:
+        - e2e/job-search.spec.ts
+        - e2e/job-application-flow.spec.ts
+        - e2e/polling-behavior.spec.ts
+      
+      commands:
+        run: npm run e2e
+        ui: npm run e2e:ui
+        headed: npm run e2e:headed
+    
+    performance:
+      tools:
+        - Chrome DevTools Profiler
+        - Lighthouse CI
+        - WebPageTest
+      
+      metrics:
+        - First Contentful Paint: < 1.5s
+        - Largest Contentful Paint: < 2.5s
+        - Time to Interactive: < 3.5s
+        - Total Blocking Time: < 200ms
+        - Cumulative Layout Shift: < 0.1
+        - API calls per page: < 10
+    
+    security:
+      tools:
+        - npm audit
+        - Snyk
+        - OWASP ZAP
+      
+      checks:
+        - No high/critical vulnerabilities
+        - XSS prevention verified
+        - CSRF tokens validated
+        - Secrets not exposed
+    
+    accessibility:
+      tools:
+        - axe DevTools
+        - WAVE
+        - Lighthouse
+      
+      standard: WCAG 2.1 Level AA
+      checks:
+        - Keyboard navigation
+        - Screen reader compatibility
+        - Color contrast
+        - Focus management
+
+x-monitoring:
+  metrics:
+    - name: API call frequency
+      type: counter
+      alert: "> 100 calls/minute per user"
+      dashboard: Grafana Jobs Page Panel
+    
+    - name: Error rate
+      type: gauge
+      alert: "> 1%"
+      dashboard: Grafana Error Tracking
+    
+    - name: Memory usage
+      type: gauge
+      alert: "Growth > 50MB/hour"
+      dashboard: Grafana Browser Performance
+    
+    - name: useEffect render count
+      type: counter
+      alert: "> 10 renders per component mount"
+      dashboard: Custom React Profiler
+  
+  logging:
+    - event: infinite_loop_detected
+      level: ERROR
+      fields: [component, renderCount, timestamp]
+    
+    - event: auto_apply_triggered
+      level: INFO
+      fields: [jobId, userId, timestamp]
+    
+    - event: burst_mode_started
+      level: DEBUG
+      fields: [dataType, burstCount, timestamp]
+  
+  alerts:
+    - name: Infinite Loop Alert
+      condition: "API calls > 50/min for same endpoint"
+      severity: P0
+      notification: [slack, pagerduty]
+      runbook: https://wiki.joblumin.com/runbooks/infinite-loops
+    
+    - name: Memory Leak Alert
+      condition: "Heap size increase > 100MB over 10 min"
+      severity: P1
+      notification: [slack]
+      runbook: https://wiki.joblumin.com/runbooks/memory-leaks
+
+x-documentation:
+  files:
+    - path: docs/architecture/polling-service.md
+      updates:
+        - Add burst mode deduplication section
+        - Document cleanup procedures
+        - Add troubleshooting guide
+    
+    - path: docs/features/job-application-flow.md
+      updates:
+        - Document apply=true parameter behavior
+        - Add sequence diagrams
+        - Include error handling scenarios
+    
+    - path: CHANGELOG.md
+      entry: |
+        ## [2.1.0] - 2026-01-26
+        
+        ### Fixed
+        - **CRITICAL**: Fixed infinite loop in jobs page caused by useEffect dependency cycle
+        - **CRITICAL**: Added missing handler for apply=true query parameter after login
+        - **CRITICAL**: Fixed memory leak in polling service burst mode
+        - **WARNING**: Consolidated filter state updates to prevent race conditions
+        - **WARNING**: Simplified AutoApplyHandler guard logic
+        - **WARNING**: Added redirect loop protection in middleware
+        
+        ### Performance
+        - Reduced API calls on jobs page by 90%
+        - Improved memory usage with proper timer cleanup
+        - Added request deduplication to prevent duplicate searches
+        
+        ### Testing
+        - Added unit tests for deduplication logic
+        - Added E2E test for login-to-apply flow
+        - Added memory leak detection tests
+
+x-review-checklist:
+  code-review:
+    - title: Verify all imports added
+      required: true
+    - title: Check TypeScript types are correct
+      required: true
+    - title: Ensure ESLint passes
+      required: true
+    - title: Review useEffect dependency arrays
+      required: true
+    - title: Verify cleanup functions present
+      required: true
+    - title: Check for console.logs (should be logger)
+      required: true
+  
+  testing-review:
+    - title: Unit tests cover new code
+      required: true
+    - title: E2E tests pass on all browsers
+      required: true
+    - title: Performance tests pass thresholds
+      required: true
+    - title: Accessibility tests pass
+      required: true
+  
+  security-review:
+    - title: No secrets in code
+      required: true
+    - title: Input validation present
+      required: true
+    - title: XSS prevention verified
+      required: true
+  
+  final-approval:
+    - title: Tech Lead approval
+      required: true
+    - title: QA sign-off
+      required: true
+    - title: Product Manager approval
+      required: true
+
+x-success-metrics:
+  before-fix:
+    apiCallsPerPageLoad: 50-100
+    componentRenders: 100+
+    memoryGrowth: "20MB/minute"
+    userComplaintRate: "15%"
+    applicationCompletionRate: "45%"
+  
+  after-fix:
+    apiCallsPerPageLoad: 2-5
+    componentRenders: 3-5
+    memoryGrowth: "< 5MB/hour"
+    userComplaintRate: "< 2%"
+    applicationCompletionRate: "75%"
+  
+  targets:
+    performanceImprovement: "80% reduction in API calls"
+    userExperienceImprovement: "30% increase in application completion"
+    systemStability: "Zero infinite loop incidents"

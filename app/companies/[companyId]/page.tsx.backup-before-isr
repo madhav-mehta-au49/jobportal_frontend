@@ -1,0 +1,1234 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { logger } from '@/app/lib/logger';
+import { useParams, useRouter } from 'next/navigation';
+import Image from 'next/image';
+import Link from 'next/link';
+import Header from "@/app/web/components/header";
+import { EmployeeHeader } from "@/components/EmployeeHeader";
+import SubHeader from '@/components/subheader';
+import Footer from '@/components/footer';
+import { useAnalytics, usePageTracking } from '@/app/lib/analytics';
+import {
+  Info,
+  Briefcase,
+  MapPin,
+  Users,
+  Calendar,
+  Globe,
+  Heart,
+  Share2,
+  Bookmark,
+  ChevronRight,
+  Star,
+  TrendingUp,
+  Award,
+  Clock,
+  DollarSign,
+  ArrowRight,
+  ExternalLink,
+  MessageSquare,
+  Bell,
+  Flag,
+  CheckCircle,
+  Facebook,
+  Twitter,
+  Linkedin,
+  Instagram,
+  Youtube,
+  Edit,
+  Mail,
+  Phone
+} from 'lucide-react';
+import axios from 'axios';
+import { CompanyReviews } from '../components/profile/CompanyReviews';
+import { ReviewForm } from '../components/profile/ReviewForm';
+import { useCompanyReviews } from '../hooks/useCompanyReviews';
+import { useCompanyActions } from '../../../hooks/useCompanies';
+import { toast } from 'react-hot-toast';
+import { useToast } from '../../components/Toast';
+import { useUser } from '../../user/contexts/UserContext';
+import Breadcrumb, { BreadcrumbItem } from "@/components/Breadcrumb";
+import ConnectButtonSimple from "@/components/ConnectButtonSimple";
+import { ConnectionsDashboard } from "@/components/ConnectionsDashboard";
+import { CompanyReviewSchema } from '../../lib/schema/CompanyReviewSchema';
+import { SocialShareModal } from '@/app/components/SocialShareModal';
+
+// Default logo image for companies - using the default company logo from public directory
+const DEFAULT_LOGO_IMAGE = '/Default_company_logo.png';
+
+// Helper function to format logo URLs
+function formatLogoUrl(logoUrl: string | null | undefined): string {
+  if (!logoUrl) {
+    return DEFAULT_LOGO_IMAGE;
+  }
+  
+  // If it's already a full URL, return as-is
+  if (logoUrl.startsWith('http://') || logoUrl.startsWith('https://')) {
+    return logoUrl;
+  }
+  
+  // If it starts with '/storage/', it's from the API server
+  if (logoUrl.startsWith('/storage/')) {
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.joblumin.com';
+    // Remove /api from the end if it exists, since storage files are served from the root domain
+    const baseUrl = API_URL.replace(/\/api$/, '');
+    return `${baseUrl}${logoUrl}`;
+  }
+  
+  // If it starts with '/', it's a relative URL (local)
+  if (logoUrl.startsWith('/')) {
+    return logoUrl;
+  }
+  
+  // Otherwise, assume it's a filename from storage and construct the API URL
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.joblumin.com';
+  // Remove /api from the end if it exists, since storage files are served from the root domain
+  const baseUrl = API_URL.replace(/\/api$/, '');
+  return `${baseUrl}/storage/${logoUrl}`;
+}
+
+// Generate breadcrumb schema
+function generateBreadcrumbSchema(items: Array<{ name: string; url: string; position: number }>) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": items.map(item => ({
+      "@type": "ListItem",
+      "position": item.position,
+      "name": item.name,
+      "item": item.url
+    }))
+  };
+}
+
+// Get social media icons
+function getSocialMediaIcon(platform: string) {
+  const iconProps = { className: "w-5 h-5" };
+  
+  switch (platform?.toLowerCase()) {
+    case 'facebook':
+      return <Facebook {...iconProps} />;
+    case 'twitter':
+    case 'x':
+      return <Twitter {...iconProps} />;
+    case 'linkedin':
+      return <Linkedin {...iconProps} />;
+    case 'instagram':
+      return <Instagram {...iconProps} />;
+    case 'youtube':
+      return <Youtube {...iconProps} />;
+    default:
+      return <Globe {...iconProps} />;
+  }
+}
+
+export default function CompanyProfile() {
+  const params = useParams();
+  const router = useRouter();
+  const companyId = params.companyId as string; // This is actually the slug from the URL
+  const { addToast } = useToast();
+  // Add user context for header conditional rendering
+  const { isAuthenticated, userRole } = useUser();
+  
+  // State for active tab
+  const [activeTab, setActiveTab] = useState('about');
+  
+  // Tab change handler
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab);
+  };
+
+  const [company, setCompany] = useState<any>(null);
+  const [jobs, setJobs] = useState<any[]>([]);
+  const [similarCompanies, setSimilarCompanies] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isFollowing, setIsFollowing] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
+  const [isOwner, setIsOwner] = useState(false);
+  const [isActionLoading, setIsActionLoading] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
+
+  // Use company actions hook for consistent state management
+  const {
+    isCompanyFollowed,
+    isCompanySaved,
+    toggleFollowCompany,
+    toggleSaveCompany
+  } = useCompanyActions();
+
+  // Company reviews hook
+  const {
+    reviews,
+    averageRating,
+    totalReviews,
+    ratingCounts,
+    pagination,
+    isLoading: reviewsLoading,
+    error: reviewsError,
+    showReviewForm,
+    setShowReviewForm,
+    submitReview,
+    markReviewHelpful,
+    reportReview,
+    changePage
+  } = useCompanyReviews(companyId);
+
+  // Add SEO structured data when company data is loaded
+  useEffect(() => {
+    if (company) {
+      // Import SEO utilities and inject structured data
+      import('../../lib/seo/company-seo-utils').then(({ generateCompanyStructuredData, generateBreadcrumbStructuredData }) => {
+        // Map company data to SEO format
+        const companySEOData = {
+          id: company.id,
+          name: company.name,
+          description: company.description || '',
+          industry: company.industry,
+          logo_url: company.logo_url,
+          website: company.website,
+          headquarters: company.headquarters,
+          size: company.size,
+          founded: company.founded,
+          employees: company.employees,
+          followers: company.followers,
+          slug: company.slug || companyId,
+          verified: company.verified || false,
+          locations: company.locations || [],
+          social_links: company.social_links || [],
+          specialties: company.specialties || [],
+          created_at: company.created_at,
+          updated_at: company.updated_at
+        };
+
+        // Remove existing structured data scripts
+        const existingScripts = document.querySelectorAll('script[data-company-schema], script[data-breadcrumb-schema]');
+        existingScripts.forEach(script => script.remove());
+
+        // Generate and inject company structured data
+        const companyStructuredData = generateCompanyStructuredData(companySEOData);
+        const companyScript = document.createElement('script');
+        companyScript.type = 'application/ld+json';
+        companyScript.setAttribute('data-company-schema', 'true');
+        companyScript.innerHTML = JSON.stringify(companyStructuredData);
+        document.head.appendChild(companyScript);
+
+        // Generate and inject breadcrumb structured data
+        const breadcrumbStructuredData = generateBreadcrumbStructuredData(companySEOData);
+        const breadcrumbScript = document.createElement('script');
+        breadcrumbScript.type = 'application/ld+json';
+        breadcrumbScript.setAttribute('data-breadcrumb-schema', 'true');
+        breadcrumbScript.innerHTML = JSON.stringify(breadcrumbStructuredData);
+        document.head.appendChild(breadcrumbScript);
+      }).catch(error => {
+        logger.error('Error loading SEO utilities:', error);
+      });
+    }
+  }, [company, companyId]);
+
+  // Use page tracking hook for analytics
+  const { trackEvent } = useAnalytics();
+  usePageTracking();
+
+  // Fetch company data from API
+  useEffect(() => {
+    const fetchCompanyData = async () => {
+      try {
+        setIsLoading(true);
+        const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+
+        logger.debug(`Fetching company data for slug: ${companyId}`);
+        logger.debug(`API URL: ${API_URL}/companies/${companyId}`);
+
+        try {
+          // Fetch company details using the slug (httpOnly cookies sent automatically)
+          const response = await axios.get(`${API_URL}/companies/${companyId}`, {
+            withCredentials: true
+          });
+          logger.debug("API Response:", response);
+
+          if (response.data && response.data.status === 'success') {
+            // Extract company data - handle nested structure
+            const companyData = response.data.data?.company || response.data.data;
+            setCompany(companyData);
+            logger.debug("Company data set:", companyData);
+
+            // Extract ownership status
+            if (response.data.data.is_owner !== undefined) {
+              setIsOwner(response.data.data.is_owner);
+              logger.debug('Company ownership status:', response.data.data.is_owner);
+            }
+
+            // Extract follow/save status
+            if (response.data.data.is_following !== undefined) {            // The state is now managed by the hook automatically
+            logger.debug('Company follow/save state loaded from API');
+            }
+
+            // Skip follow/saved status checks if we already have the info via cookies
+            if (token && response.data.data.is_following === undefined) {
+              try {
+                const axiosConfig = { 
+                  withCredentials: true, // Send httpOnly cookies for auth
+                  headers: { 'Accept': 'application/json' }
+                };
+                const followResponse = await axios.get(`${API_URL}/followed-companies`, axiosConfig);
+
+                if (followResponse.data.status === 'success') {
+                  // State is now managed by the hook automatically
+                  logger.debug('Follow status loaded from API');
+                }
+
+                // Check if user has saved this company
+                const savedResponse = await axios.get(`${API_URL}/saved-companies`, axiosConfig);
+
+                if (savedResponse.data.status === 'success') {
+                  // State is now managed by the hook automatically
+                  logger.debug('Save status loaded from API');
+                }
+              } catch (followErr) {
+                logger.error('Error checking follow/save status:', followErr);
+              }
+            }
+
+            // Fetch company jobs
+            try {
+              const jobsResponse = await axios.get(`${API_URL}/companies/${companyId}/job-listings`);
+              logger.debug("Jobs API Response:", jobsResponse);
+
+              if (jobsResponse.data.status === 'success') {
+                // Handle Laravel pagination format - the actual data is in data.data
+                const jobsData = jobsResponse.data.data.data || jobsResponse.data.data || [];
+                // Ensure we always set an array
+                setJobs(Array.isArray(jobsData) ? jobsData : []);
+                logger.debug("Jobs data set:", jobsData);
+              } else {
+                setJobs([]);
+              }
+            } catch (jobsErr) {
+              logger.error('Error fetching company jobs:', jobsErr);
+              setJobs([]);
+            }
+
+            // Fetch similar companies
+            try {
+              // Use the industry from the properly extracted company data
+              const industry = companyData.industry || '';
+              const similarResponse = await axios.get(
+                `${API_URL}/companies?industry=${encodeURIComponent(industry)}&limit=3`
+              );
+              logger.debug("Similar Companies API Response:", similarResponse);
+
+              if (similarResponse.data && similarResponse.data.status === 'success') {
+                // Extract the companies array from the response
+                const similarCompaniesArray = Array.isArray(similarResponse.data.data)
+                  ? similarResponse.data.data
+                  : (similarResponse.data.data?.data || []);
+
+                // Filter out the current company
+                const filteredCompanies = similarCompaniesArray.filter(
+                  (similarCompany: any) => similarCompany.id !== companyData.id
+                );
+                setSimilarCompanies(filteredCompanies.slice(0, 3));
+              }
+            } catch (similarErr) {
+              logger.error('Error fetching similar companies:', similarErr);
+              setSimilarCompanies([]);
+            }
+          } else {
+            logger.error("API returned unsuccessfully:", response);
+            setError('Failed to fetch company details: API returned unsuccessful response');
+          }
+        } catch (apiError) {
+          logger.error("API call failed:", apiError);
+          setError(`Failed to fetch company details: ${(apiError as any).message || 'Unknown error'}`);
+        }
+
+        setIsLoading(false);
+      } catch (err) {
+        logger.error('Error in fetchCompanyData:', err);
+        setError('An unexpected error occurred while fetching company data');
+        setIsLoading(false);
+      }
+    };
+
+    if (companyId) {
+      fetchCompanyData();
+    }
+  }, [companyId]);
+
+  // Handle company actions (follow, save, share, contact)
+  const handleCompanyAction = async (action: string) => {
+    try {
+      setIsActionLoading(true);
+
+      // Make sure company is defined
+      if (!company) {
+        throw new Error('Company information is missing');
+      }
+
+      switch (action) {
+        case 'follow':
+          try {
+            const followResult = await toggleFollowCompany(companyId);
+            // Update followers count from the API response
+            if (followResult?.followers_count !== undefined) {
+              setCompany((prev: any) => prev ? {
+                ...prev,
+                followers: followResult.followers_count
+              } : prev);
+            } else {
+              // If API doesn't return followers_count, refetch company data
+              window.location.reload();
+            }
+          } catch (error: any) {
+            // Error handling now done by centralized interceptors
+            throw error;
+          }
+          break;
+
+        case 'save':
+          try {
+            await toggleSaveCompany(companyId);
+          } catch (error: any) {
+            // Error handling now done by centralized interceptors
+            throw error;
+          }
+          break;
+
+        case 'share':
+          // Share company
+          if (company && navigator.share) {
+            await navigator.share({
+              title: company.name,
+              text: `Check out ${company.name} on our platform!`,
+              url: window.location.href,
+            });
+          } else {
+            // Fallback for browsers that don't support the Web Share API
+            navigator.clipboard.writeText(window.location.href);
+            toast.success('Link copied to clipboard');
+          }
+          break;
+
+        case 'contact':
+          // For contact, you might want to collect form data first
+          // For now, just show a toast message
+          toast.success('Contact feature coming soon');
+          break;
+
+        default:
+          logger.warn(`Unknown action: ${action}`);
+      }
+    } catch (err) {
+      logger.error(`Error performing company action:`, err);
+      toast.error('Failed to perform action. Please try again.');
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  // Toggle follow status
+  const toggleFollow = async () => {
+    handleCompanyAction('follow');
+  };
+
+  // Toggle save status
+  const toggleSave = async () => {
+    handleCompanyAction('save');
+  };
+
+  // Handle review submission
+  const handleSubmitReview = async (reviewData: any) => {
+    try {
+      logger.debug('Company page: handling review submission...', reviewData);
+      
+      const result = await submitReview(reviewData);
+      
+      logger.debug('Company page: review submitted successfully', result);
+      
+      // Close form and show success message
+      setShowReviewForm(false);
+      
+      // Show success toast
+      addToast({
+        type: 'success',
+        title: 'Review Submitted Successfully!',
+        message: 'Your review will be visible after approval.',
+        duration: 5000
+      });
+      
+    } catch (error: any) {
+      logger.error('Company page: review submission failed', error);
+      
+      // Show error toast
+      let errorMessage = 'Failed to submit review. Please try again.';
+      
+      if (error.message) {
+        errorMessage = error.message;
+      } else if (error.response?.data?.message) {
+        errorMessage = error.response.data.message;
+      }
+      
+      addToast({
+        type: 'error',
+        title: 'Review Submission Failed',
+        message: errorMessage,
+        duration: 8000
+      });
+      
+      // Don't close the form on error so user can try again
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center items-center min-h-[80vh]">
+        <div className="relative w-24 h-24">
+          <div className="absolute top-0 left-0 w-full h-full border-4 border-teal-200 dark:border-teal-900 rounded-full"></div>
+          <div className="absolute top-0 left-0 w-full h-full border-4 border-transparent border-t-teal-600 rounded-full animate-spin"></div>
+          <div className="absolute inset-0 flex items-center justify-center text-teal-600 dark:text-teal-400 font-semibold">
+            Loading
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !company) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <div className="bg-white dark:bg-gray-800 shadow-xl rounded-2xl overflow-hidden">
+          <div className="p-8 sm:p-12">
+            <div className="flex flex-col items-center text-center">
+              <div className="w-20 h-20 bg-red-100 dark:bg-red-900 rounded-full flex items-center justify-center mb-6">
+                <svg className="h-10 w-10 text-red-600 dark:text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              </div>
+              <h2 className="text-3xl font-extrabold text-gray-900 dark:text-white mb-2">
+                Something went wrong
+              </h2>
+              <p className="text-xl text-gray-500 dark:text-gray-400 mb-8">
+                {error || 'We couldn\'t find the company you\'re looking for.'}
+              </p>
+              <Link
+                href="/companies"
+                className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-full shadow-sm text-white bg-teal-600 hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 transition-all duration-200"
+              >
+                Back to Companies
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <main className="bg-gray-50 dark:bg-gray-900 min-h-screen pb-20">
+        {/* Navigation Headers - Responsive */}
+        <Header />
+        
+        {/* Employee Header - Only for authenticated users */}
+        {isAuthenticated && <EmployeeHeader />}
+        <SubHeader />
+
+        {/* Breadcrumb Navigation */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 py-2 sm:py-4">
+          <Breadcrumb 
+            items={[
+              { name: 'Companies', href: '/companies' },
+              { 
+                name: company.name.length > 30 
+                  ? `${company.name.substring(0, 30)}...` 
+                  : company.name,
+                current: true 
+              }
+            ]}
+          />
+        </div>
+
+        {/* Breadcrumb Schema */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(generateBreadcrumbSchema([
+              { name: 'Home', url: process.env.NEXT_PUBLIC_SITE_URL || 'https://joblumin.com', position: 1 },
+              { name: 'Companies', url: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://joblumin.com'}/companies`, position: 2 },
+              { name: company.name, url: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://joblumin.com'}/companies/${companyId}`, position: 3 }
+            ]))
+          }}
+        />
+
+      {/* Hero Section - Company Profile Header (Restored Web View) */}
+      <div className={`bg-white dark:bg-gray-800 ${isAuthenticated ? 'mt-[60px]' : 'mt-[40px]'}`}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 py-6 lg:py-8">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-6 lg:gap-8">
+            {/* Company Logo */}
+            <div className="w-20 h-20 sm:w-24 sm:h-24 lg:w-32 lg:h-32 bg-white dark:bg-gray-800 rounded-xl lg:rounded-2xl p-2 sm:p-3 shadow-lg lg:shadow-xl border-2 sm:border-4 border-gray-100 dark:border-gray-700 flex-shrink-0">
+              <Image
+                src={formatLogoUrl(company.logo_url)}
+                alt={`${company.name} company logo`}
+                width={128}
+                height={128}
+                className="rounded-lg lg:rounded-xl w-full h-full object-cover"
+                style={{ objectFit: 'cover' }}
+                onError={(e: any) => {
+                  const target = e.target as HTMLImageElement;
+                  target.src = DEFAULT_LOGO_IMAGE;
+                }}
+              />
+            </div>
+
+            {/* Company Name & Details */}
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 mb-2">
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 dark:text-white truncate">{company.name}</h1>
+                {isOwner && (
+                  <button
+                    onClick={() => router.push(`/companies/${companyId}/edit`)}
+                    className="inline-flex items-center px-3 sm:px-4 py-1.5 sm:py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors duration-200 self-start"
+                  >
+                    <Edit className="w-3 h-3 sm:w-4 sm:h-4 mr-1 sm:mr-2" />
+                    Edit Profile
+                  </button>
+                )}
+              </div>
+              <p className="text-base sm:text-lg text-gray-600 dark:text-gray-400 mb-3">{company.industry}</p>
+
+              {/* Company details in a more organized layout */}
+              <div className="flex flex-wrap items-center gap-2 sm:gap-4 mb-3 sm:mb-4">
+                <span className="inline-flex items-center px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
+                  <Users className="w-3 h-3 sm:w-4 sm:h-4 mr-1" />
+                  {company.size || 'Unknown size'}
+                </span>
+                {company.founded && (
+                  <span className="inline-flex items-center px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
+                    <Calendar className="w-3 h-3 sm:w-4 sm:h-4 mr-1" />
+                    Founded {company.founded}
+                  </span>
+                )}
+                <span className="inline-flex items-center px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
+                  <MapPin className="w-3 h-3 sm:w-4 sm:h-4 mr-1" />
+                  {company.headquarters || 'Location not specified'}
+                </span>
+              </div>
+
+              {company.verified && (
+                <div className="inline-flex items-center px-3 sm:px-4 py-1.5 sm:py-2 rounded-full bg-teal-50 dark:bg-teal-900/20 border border-teal-200 dark:border-teal-800">
+                  <CheckCircle className="text-teal-600 dark:text-teal-400 mr-1.5 sm:mr-2 w-4 h-4 sm:w-5 sm:h-5" />
+                  <span className="text-xs sm:text-sm font-medium text-teal-700 dark:text-teal-300">Verified employer</span>
+                </div>
+              )}
+            </div>
+
+            {/* Follow Section */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between w-full sm:w-auto gap-3 sm:gap-4">
+              <p className="text-gray-600 dark:text-gray-400 text-xs sm:text-sm font-medium order-2 sm:order-1">
+                {(company.followers || 0).toLocaleString()} followers
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 order-1 sm:order-2">
+                {/* Connect Button - Show only for candidates viewing company profiles */}
+                {userRole === 'candidate' && company.primary_employer && (
+                  <div>
+                    <ConnectButtonSimple 
+                      targetUserId={company.primary_employer.id}
+                      targetRole="employer"
+                      companyName={company.name}
+                    />
+                  </div>
+                )}
+                {/* Debug info for missing employer */}
+                {userRole === 'candidate' && !company.primary_employer && (
+                  <div className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 p-2 sm:p-3 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg">
+                    Connect button unavailable - No employer assigned to this company
+                  </div>
+                )}
+                {/* Follow Button */}
+                <button
+                  onClick={() => handleCompanyAction('follow')}
+                  disabled={isActionLoading}
+                  className={`${isCompanyFollowed(companyId)
+                    ? 'bg-white dark:bg-gray-700 text-teal-600 dark:text-teal-400 border-2 border-teal-500 dark:border-teal-600 hover:bg-teal-50 dark:hover:bg-teal-900/20'
+                    : 'bg-teal-600 dark:bg-teal-500 text-white border-2 border-teal-600 dark:border-teal-500 hover:bg-teal-700 dark:hover:bg-teal-600'
+                    } px-4 sm:px-6 py-2 sm:py-3 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold shadow-md sm:shadow-lg transition-all duration-200 transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed`}
+                >
+                  {isCompanyFollowed(companyId) ? '✓ Following' : '+ Follow'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="bg-gray-50 dark:bg-gray-900">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 pt-4 sm:pt-8 lg:pt-16">
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 sm:gap-6 lg:gap-10 mb-6 sm:mb-8 lg:mb-12">
+            <div className="min-w-0 order-2 lg:order-1">
+              <div className="bg-white dark:bg-gray-800 rounded-lg lg:rounded-2xl shadow-lg overflow-hidden border border-gray-100 dark:border-gray-700">
+                <div className="border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-750">
+                  <nav className="flex -mb-px px-3 sm:px-6 overflow-x-auto">
+                    <button
+                      onClick={() => handleTabChange('about')}
+                      className={`px-4 sm:px-6 py-3 sm:py-5 text-xs sm:text-sm font-semibold border-b-3 whitespace-nowrap flex items-center transition-all duration-200 ${activeTab === 'about'
+                        ? 'border-teal-500 text-teal-600 dark:text-teal-400 bg-white dark:bg-gray-800'
+                        : 'border-transparent text-gray-600 hover:text-gray-800 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
+                        }`}
+                    >
+                      <Info className="mr-1 sm:mr-2 h-4 w-4 sm:h-5 sm:w-5" />
+                      About
+                    </button>
+                    <button
+                      onClick={() => handleTabChange('jobs')}
+                      className={`px-4 sm:px-6 py-3 sm:py-5 text-xs sm:text-sm font-semibold border-b-3 whitespace-nowrap flex items-center transition-all duration-200 ${activeTab === 'jobs'
+                        ? 'border-teal-500 text-teal-600 dark:text-teal-400 bg-white dark:bg-gray-800'
+                        : 'border-transparent text-gray-600 hover:text-gray-800 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
+                        }`}
+                    >
+                      <Briefcase className="mr-1 sm:mr-2 h-4 w-4 sm:h-5 sm:w-5" />
+                      Jobs ({jobs.length})
+                    </button>
+                    <button
+                      onClick={() => handleTabChange('reviews')}
+                      className={`px-4 sm:px-6 py-3 sm:py-5 text-xs sm:text-sm font-semibold border-b-3 whitespace-nowrap flex items-center transition-all duration-200 ${activeTab === 'reviews'
+                        ? 'border-teal-500 text-teal-600 dark:text-teal-400 bg-white dark:bg-gray-800'
+                        : 'border-transparent text-gray-600 hover:text-gray-800 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
+                        }`}
+                    >
+                      <MessageSquare className="mr-1 sm:mr-2 h-4 w-4 sm:h-5 sm:w-5" />
+                      Reviews ({totalReviews})
+                    </button>
+                  </nav>
+                </div>
+
+                <div className="p-4 sm:p-8">{/* About Section Content will remain same but with better spacing */}
+                  {activeTab === 'about' && (
+                    <div className="space-y-6 sm:space-y-8">
+                      {/* About Section */}
+                      <div className="bg-gray-50 dark:bg-gray-750 rounded-xl p-4 sm:p-6">
+                        <h3 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white mb-4 sm:mb-6 flex items-center">
+                          <Info className="mr-2 sm:mr-3 h-5 w-5 sm:h-6 sm:w-6 text-teal-500" />
+                          About {company.name}
+                        </h3>
+                        <p className="text-gray-700 dark:text-gray-300 whitespace-pre-line leading-relaxed text-sm sm:text-base">{company.description}</p>
+                      </div>
+
+                      {/* Company Details */}
+                      <div className="bg-gray-50 dark:bg-gray-750 rounded-xl p-4 sm:p-6">
+                        <h3 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white mb-4 sm:mb-6 flex items-center">
+                          <Briefcase className="mr-2 sm:mr-3 h-5 w-5 sm:h-6 sm:w-6 text-teal-500" />
+                          Company Details
+                        </h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+                          {company.website && (
+                            <div className="bg-white dark:bg-gray-800 rounded-lg p-3 sm:p-4 border border-gray-200 dark:border-gray-600">
+                              <div className="flex items-center text-gray-700 dark:text-gray-300 mb-2">
+                                <Globe className="h-4 w-4 sm:h-5 sm:w-5 text-teal-500 mr-2 sm:mr-3" />
+                                <span className="font-semibold text-sm sm:text-base">Website</span>
+                              </div>
+                              <a
+                                href={company.website}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-teal-600 dark:text-teal-400 hover:text-teal-700 dark:hover:text-teal-300 transition-colors font-medium text-sm sm:text-base"
+                              >
+                                {company.website}
+                              </a>
+                            </div>
+                          )}
+
+                          {company.email && (
+                            <div className="bg-white dark:bg-gray-800 rounded-lg p-3 sm:p-4 border border-gray-200 dark:border-gray-600">
+                              <div className="flex items-center text-gray-700 dark:text-gray-300 mb-2">
+                                <Mail className="h-4 w-4 sm:h-5 sm:w-5 text-teal-500 mr-2 sm:mr-3" />
+                                <span className="font-semibold text-sm sm:text-base">Email</span>
+                              </div>
+                              <a
+                                href={`mailto:${company.email}`}
+                                className="text-teal-600 dark:text-teal-400 hover:text-teal-700 dark:hover:text-teal-300 transition-colors font-medium text-sm sm:text-base"
+                              >
+                                {company.email}
+                              </a>
+                            </div>
+                          )}
+
+                          {company.phone && (
+                            <div className="bg-white dark:bg-gray-800 rounded-lg p-3 sm:p-4 border border-gray-200 dark:border-gray-600">
+                              <div className="flex items-center text-gray-700 dark:text-gray-300 mb-2">
+                                <Phone className="h-4 w-4 sm:h-5 sm:w-5 text-teal-500 mr-2 sm:mr-3" />
+                                <span className="font-semibold text-sm sm:text-base">Phone</span>
+                              </div>
+                              <a
+                                href={`tel:${company.phone}`}
+                                className="text-teal-600 dark:text-teal-400 hover:text-teal-700 dark:hover:text-teal-300 transition-colors font-medium text-sm sm:text-base"
+                              >
+                                {company.phone}
+                              </a>
+                            </div>
+                          )}
+
+                          {company.headquarters && (
+                            <div className="bg-white dark:bg-gray-800 rounded-lg p-3 sm:p-4 border border-gray-200 dark:border-gray-600">
+                              <div className="flex items-center text-gray-700 dark:text-gray-300 mb-2">
+                                <MapPin className="h-4 w-4 sm:h-5 sm:w-5 text-teal-500 mr-2 sm:mr-3" />
+                                <span className="font-semibold text-sm sm:text-base">Headquarters</span>
+                              </div>
+                              <p className="text-gray-700 dark:text-gray-300 font-medium text-sm sm:text-base">{company.headquarters}</p>
+                            </div>
+                          )}
+
+                          {company.founded && (
+                            <div className="bg-white dark:bg-gray-800 rounded-lg p-3 sm:p-4 border border-gray-200 dark:border-gray-600">
+                              <div className="flex items-center text-gray-700 dark:text-gray-300 mb-2">
+                                <Calendar className="h-4 w-4 sm:h-5 sm:w-5 text-teal-500 mr-2 sm:mr-3" />
+                                <span className="font-semibold text-sm sm:text-base">Founded</span>
+                              </div>
+                              <p className="text-gray-700 dark:text-gray-300 font-medium text-sm sm:text-base">{company.founded}</p>
+                            </div>
+                          )}
+
+                          {company.employees !== undefined && (
+                            <div className="bg-white dark:bg-gray-800 rounded-lg p-3 sm:p-4 border border-gray-200 dark:border-gray-600">
+                              <div className="flex items-center text-gray-700 dark:text-gray-300 mb-2">
+                                <Users className="h-4 w-4 sm:h-5 sm:w-5 text-teal-500 mr-2 sm:mr-3" />
+                                <span className="font-semibold text-sm sm:text-base">Company Size</span>
+                              </div>
+                              <p className="text-gray-700 dark:text-gray-300 font-medium text-sm sm:text-base">{company.employees.toLocaleString()} employees</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Specialties - Only show if there are specialties */}
+                      {company.specialties && company.specialties.length > 0 && (
+                        <div className="bg-gray-50 dark:bg-gray-750 rounded-xl p-4 sm:p-6">
+                          <h3 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white mb-4 sm:mb-6 flex items-center">
+                            <Award className="mr-2 sm:mr-3 h-5 w-5 sm:h-6 sm:w-6 text-teal-500" />
+                            Specialties
+                          </h3>
+                          <div className="flex flex-wrap gap-2 sm:gap-3">
+                            {company.specialties.map((specialty: any) => (
+                              <span
+                                key={`specialty-${specialty.id || specialty.specialty || specialty}`}
+                                className="inline-flex items-center px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold bg-gradient-to-r from-teal-100 to-blue-100 text-teal-800 dark:from-teal-900 dark:to-blue-900 dark:text-teal-200 border border-teal-200 dark:border-teal-700"
+                              >
+                                {specialty.specialty || specialty}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Locations - Only show if there are locations */}
+                      {company.locations && company.locations.length > 0 && (
+                        <div className="bg-gray-50 dark:bg-gray-750 rounded-xl p-4 sm:p-6">
+                          <h3 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white mb-4 sm:mb-6 flex items-center">
+                            <MapPin className="mr-2 sm:mr-3 h-5 w-5 sm:h-6 sm:w-6 text-teal-500" />
+                            Locations
+                          </h3>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+                            {company.locations.map((location: any) => (
+                              <div
+                                key={`location-${location.id || location.city}-${location.country}`}
+                                className="border border-gray-200 dark:border-gray-600 rounded-xl p-3 sm:p-5 bg-white dark:bg-gray-800 shadow-sm hover:shadow-md transition-shadow duration-200"
+                              >
+                                <div className="flex items-center mb-2 sm:mb-3">
+                                  <MapPin className={`h-4 w-4 sm:h-5 sm:w-5 mr-2 sm:mr-3 ${location.is_primary ? 'text-green-500' : 'text-gray-500 dark:text-gray-400'}`} />
+                                  <span className="font-semibold text-gray-900 dark:text-white text-sm sm:text-base">
+                                    {location.city}
+                                    {location.is_primary && (
+                                      <span className="ml-2 inline-flex items-center px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full text-xs font-bold bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+                                        HQ
+                                      </span>
+                                    )}
+                                  </span>
+                                </div>
+                                <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 font-medium">{location.country}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Social Media - Only show if there are social links */}
+                      {company.social_links && company.social_links.length > 0 && (
+                        <div className="bg-gray-50 dark:bg-gray-750 rounded-xl p-4 sm:p-8">
+                          <h3 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white mb-4 sm:mb-6 flex items-center">
+                            <Globe className="mr-2 sm:mr-3 h-5 w-5 sm:h-6 sm:w-6 text-teal-500" />
+                            Connect with {company.name}
+                          </h3>
+                          <div className="flex flex-wrap gap-3 sm:gap-4">
+                            {company.social_links.map((link: any) => (
+                              <a
+                                key={`social-${link.id || link.platform || link.url}`}
+                                href={link.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center px-3 sm:px-4 py-2 sm:py-3 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-600 hover:bg-teal-50 dark:hover:bg-teal-900/20 hover:border-teal-300 dark:hover:border-teal-700 transition-all duration-200 shadow-sm hover:shadow-md"
+                                title={link.platform}
+                              >
+                                {getSocialMediaIcon(link.platform || link.url)}
+                                <span className="ml-2 text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300">
+                                  {link.platform || 'Website'}
+                                </span>
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {activeTab === 'jobs' && (
+                    <div className="space-y-8">
+                      <div className="bg-gray-50 dark:bg-gray-750 rounded-xl p-4 sm:p-8">
+                        <h3 className="text-lg sm:text-2xl font-bold text-gray-900 dark:text-white mb-4 sm:mb-6 flex items-center">
+                          <Briefcase className="mr-2 sm:mr-3 h-5 w-5 sm:h-6 sm:w-6 text-teal-500" />
+                          {jobs.length} {jobs.length === 1 ? 'Job' : 'Jobs'} at {company.name}
+                        </h3>
+
+                        {(!jobs || !Array.isArray(jobs) || jobs.length === 0) ? (
+                          <div className="text-center py-12 sm:py-16 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl">
+                            <div className="mx-auto w-16 h-16 sm:w-20 sm:h-20 bg-gray-100 dark:bg-gray-700 rounded-full flex items-center justify-center mb-4 sm:mb-6">
+                              <Briefcase className="h-8 w-8 sm:h-10 sm:w-10 text-gray-500 dark:text-gray-400" />
+                            </div>
+                            <h3 className="text-lg sm:text-xl font-semibold text-gray-900 dark:text-white mb-2 sm:mb-3">No open positions</h3>
+                            <p className="text-gray-600 dark:text-gray-400 max-w-md mx-auto text-sm sm:text-base leading-relaxed px-4">
+                              {company?.name} doesn&apos;t have any active job postings at the moment. Check back later or follow the company to get updates.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-4 sm:space-y-6">
+                            {jobs.map((job: any) => (
+                              <div
+                                key={job.id}
+                                className="border border-gray-200 dark:border-gray-600 rounded-xl overflow-hidden bg-white dark:bg-gray-800 transition-all duration-300 hover:shadow-lg hover:border-teal-300 dark:hover:border-teal-600 hover:-translate-y-1 group"
+                              >
+                                <div className="p-4 sm:p-6">
+                                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start mb-3 sm:mb-4 space-y-2 sm:space-y-0">
+                                    <div className="flex-1">
+                                      <h4 className="text-lg sm:text-xl font-semibold text-gray-900 dark:text-white group-hover:text-teal-600 dark:group-hover:text-teal-400 transition-colors">
+                                        {job.title}
+                                      </h4>
+                                      <p className="text-sm sm:text-base text-gray-600 dark:text-gray-400 font-medium mt-1">
+                                        {company.name}
+                                      </p>
+                                    </div>
+                                    <span
+                                      className={`inline-flex items-center px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-semibold self-start ${job.type === 'Full-time' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' :
+                                        job.type === 'Part-time' ? 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200' :
+                                          job.type === 'Contract' ? 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200' :
+                                            job.type === 'Internship' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' :
+                                              'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200'
+                                        }`}
+                                    >
+                                      {job.type}
+                                    </span>
+                                  </div>
+
+                                  <p className="text-gray-700 dark:text-gray-300 mb-4 sm:mb-6 line-clamp-2 text-sm sm:text-base leading-relaxed">
+                                    {job.description}
+                                  </p>
+
+                                  <div className="flex flex-wrap gap-3 sm:gap-6 mb-4 sm:mb-6">
+                                    <div className="flex items-center text-xs sm:text-sm text-gray-600 dark:text-gray-400">
+                                      <MapPin className="h-3 w-3 sm:h-4 sm:w-4 mr-1.5 sm:mr-2 text-teal-500" />
+                                      <span className="font-medium">{job.is_remote ? 'Remote' : job.location}</span>
+                                    </div>
+
+                                    <div className="flex items-center text-xs sm:text-sm text-gray-600 dark:text-gray-400">
+                                      <Clock className="h-3 w-3 sm:h-4 sm:w-4 mr-1.5 sm:mr-2 text-teal-500" />
+                                      <span className="font-medium">Posted {formatDate(job.posted_date)}</span>
+                                    </div>
+
+                                    <div className="flex items-center text-xs sm:text-sm text-gray-600 dark:text-gray-400">
+                                      <Users className="h-3 w-3 sm:h-4 sm:w-4 mr-1.5 sm:mr-2 text-teal-500" />
+                                      <span className="font-medium">{job.applicants_count} applicants</span>
+                                    </div>
+
+                                    {job.salary_min && job.salary_max && (
+                                      <div className="flex items-center text-xs sm:text-sm text-gray-600 dark:text-gray-400">
+                                        <DollarSign className="h-3 w-3 sm:h-4 sm:w-4 mr-1.5 sm:mr-2 text-teal-500" />
+                                        <span className="font-medium">
+                                          {formatSalary({
+                                            min: job.salary_min,
+                                            max: job.salary_max,
+                                            currency: job.salary_currency || 'USD'
+                                          })}
+                                        </span>
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div className="border-t border-gray-200 dark:border-gray-600 pt-3 sm:pt-4">
+                                    <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center space-y-3 sm:space-y-0">
+                                      <div className="flex flex-wrap gap-2 sm:gap-3">
+                                        {job.is_remote && (
+                                          <span className="inline-flex items-center px-2.5 sm:px-3 py-1 rounded-full text-xs font-semibold bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200">
+                                            Remote
+                                          </span>
+                                        )}
+                                        {job.application_deadline && (
+                                          <span className={`inline-flex items-center px-2.5 sm:px-3 py-1 rounded-full text-xs font-semibold ${isDeadlineSoon(job.application_deadline)
+                                            ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+                                            : 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200'
+                                            }`}>
+                                            {isDeadlineSoon(job.application_deadline)
+                                              ? "Closing soon"
+                                              : `Closes ${formatDate(job.application_deadline)}`}
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <Link
+                                        href={`/user/jobs/${job.id}`}
+                                        className="inline-flex items-center px-4 sm:px-6 py-2 sm:py-2.5 border border-transparent text-sm font-semibold rounded-xl text-white bg-gradient-to-r from-teal-600 to-blue-600 hover:from-teal-700 hover:to-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 transition-all duration-200 shadow-md hover:shadow-lg transform hover:scale-105 self-start sm:self-auto"
+                                      >
+                                        View Job
+                                        <ArrowRight className="ml-1.5 sm:ml-2 h-3 w-3 sm:h-4 sm:w-4" />
+                                      </Link>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {activeTab === 'reviews' && (
+                    <div className="space-y-6">
+                      {/* Add Review Schema */}
+                      {reviews && reviews.length > 0 && (
+                        <CompanyReviewSchema
+                          companyData={{
+                            companyName: company.name,
+                            aggregateRating: totalReviews > 0 ? {
+                              ratingValue: averageRating,
+                              reviewCount: totalReviews,
+                              bestRating: 5
+                            } : undefined,
+                            reviews: reviews.slice(0, 10).map((review: any) => ({
+                              author: review.is_anonymous ? 'Anonymous' : review.user.name,
+                              reviewRating: {
+                                ratingValue: review.rating,
+                                bestRating: 5
+                              },
+                              reviewBody: review.content,
+                              datePublished: review.created_at
+                            }))
+                          }}
+                        />
+                      )}
+
+                      {showReviewForm && (
+                        <ReviewForm
+                          companyId={company.id}
+                          companyName={company.name}
+                          onSubmit={handleSubmitReview}
+                          onCancel={() => setShowReviewForm(false)}
+                        />
+                      )}
+
+                      <CompanyReviews
+                        reviews={reviews}
+                        averageRating={averageRating}
+                        totalReviews={totalReviews}
+                        ratingCounts={ratingCounts}
+                        isAuthenticated={isAuthenticated}
+                        onAddReview={() => setShowReviewForm(true)}
+                        onMarkHelpful={markReviewHelpful}
+                        onReportReview={reportReview}
+                        pagination={pagination}
+                        onPageChange={changePage}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="order-1 lg:order-2">
+              <div className="lg:sticky lg:top-[120px] space-y-4 sm:space-y-6">
+                {/* Company Insights Card */}
+                <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 sm:p-6 border border-gray-100 dark:border-gray-700">
+                  <h3 className="text-base sm:text-lg font-medium text-gray-900 dark:text-white mb-3 sm:mb-4 flex items-center">
+                    <TrendingUp className="mr-2 h-4 w-4 sm:h-5 sm:w-5 text-teal-500" />
+                    Company Insights
+                  </h3>
+                  <div className="space-y-3 sm:space-y-4">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">Job Openings</span>
+                      <span className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-white">{jobs.length}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">Followers</span>
+                      <span className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-white">{(company.followers || 0).toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">Employees</span>
+                      <span className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-white">{(company.employees || 0).toLocaleString()}</span>
+                    </div>
+                    {company.founded && (
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">Years in Business</span>
+                        <span className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-white">
+                          {new Date().getFullYear() - company.founded}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Company Actions Card */}
+                <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 sm:p-6 border border-gray-100 dark:border-gray-700">
+                  <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white mb-3 sm:mb-4">
+                    Company Actions
+                  </h3>
+                  <div className="space-y-2">
+                    {/* Only show save button for non-employers */}
+                    {userRole !== 'employer' && (
+                      <button
+                        onClick={() => handleCompanyAction('save')}
+                        disabled={isActionLoading}
+                        className="w-full flex items-center p-2 sm:p-3 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 hover:text-yellow-700 dark:hover:text-yellow-300 transition-all duration-200 font-medium text-xs sm:text-sm"
+                      >
+                        <Bookmark className={`h-3 w-3 sm:h-4 sm:w-4 mr-2 ${isCompanySaved(companyId) ? 'fill-yellow-400' : ''}`} />
+                        {isCompanySaved(companyId) ? 'Company saved' : 'Save company'}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setShowShareModal(true)}
+                      disabled={isActionLoading}
+                      className="w-full flex items-center p-2 sm:p-3 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-green-50 dark:hover:bg-green-900/20 hover:text-green-700 dark:hover:text-green-300 transition-all duration-200 font-medium text-xs sm:text-sm"
+                    >
+                      <Share2 className="h-3 w-3 sm:h-4 sm:w-4 mr-2 text-gray-400" />
+                      Share profile
+                    </button>
+                  </div>
+                </div>
+
+                {/* Similar Companies Card - Only show if there are similar companies */}
+                {similarCompanies && similarCompanies.length > 0 && (
+                  <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-4 sm:p-6 border border-gray-100 dark:border-gray-700">
+                    <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-white mb-3 sm:mb-4 flex items-center">
+                      <Users className="mr-2 h-4 w-4 sm:h-5 sm:w-5 text-teal-500" />
+                      Similar Companies
+                    </h3>
+                    <div className="space-y-2 sm:space-y-3">
+                      {similarCompanies.map((similarCompany) => (
+                        <div key={similarCompany.id} className="flex items-center space-x-2 sm:space-x-3 p-2 sm:p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-200 border border-transparent hover:border-gray-200 dark:hover:border-gray-600">
+                          <div className="flex-shrink-0 h-8 w-8 sm:h-10 sm:w-10 lg:h-12 lg:w-12 rounded-lg overflow-hidden border border-gray-200 dark:border-gray-600">
+                            <img
+                              src={formatLogoUrl(similarCompany.logo_url)}
+                              alt={similarCompany.name}
+                              width={48}
+                              height={48}
+                              className="h-full w-full object-cover"
+                              style={{ objectFit: 'cover' }}
+                              onError={(e) => {
+                                const target = e.target as HTMLImageElement;
+                                target.src = DEFAULT_LOGO_IMAGE;
+                              }}
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-white truncate">
+                              {similarCompany.name}
+                            </p>
+                            <p className="text-xs text-gray-600 dark:text-gray-400 truncate">
+                              {similarCompany.industry} • {similarCompany.employees ? `${similarCompany.employees.toLocaleString()} employees` : 'Unknown size'}
+                            </p>
+                          </div>
+                          <div className="flex-shrink-0">
+                            <Link
+                              href={`/companies/${similarCompany.slug}`}
+                              className="inline-flex items-center px-2 sm:px-3 py-1 sm:py-2 border border-teal-300 dark:border-teal-700 shadow-sm text-xs font-semibold rounded-lg text-teal-700 dark:text-teal-300 bg-white dark:bg-gray-700 hover:bg-teal-50 dark:hover:bg-teal-900/20 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 transition-all duration-200"
+                            >
+                              View
+                            </Link>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+        </div>
+      </main>
+      <Footer />
+
+      {/* Social Share Modal */}
+      {showShareModal && company && company.id && (
+        <SocialShareModal
+          isOpen={true}
+          onClose={() => setShowShareModal(false)}
+          jobTitle={`${company.name || 'Company'} - Company Profile`}
+          jobUrl={typeof window !== 'undefined' ? window.location.href : ''}
+          companyName={company.headquarters || company.location || ''}
+          type="company"
+          entityId={typeof company.id === 'number' ? company.id : parseInt(company.id)}
+          enableShortLink={true}
+        />
+      )}
+    </>
+  );
+}
+
+// Helper functions
+function formatDate(dateString: string): string {
+  if (!dateString) return 'N/A';
+
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffTime = Math.abs(now.getTime() - date.getTime());
+  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 0) {
+    return 'Today';
+  } else if (diffDays === 1) {
+    return 'Yesterday';
+  } else if (diffDays < 7) {
+    const weeks = Math.floor(diffDays / 7);
+    return `${weeks} ${weeks === 1 ? 'week' : 'weeks'} ago`;
+  } else if (diffDays < 30) {
+    const weeks = Math.floor(diffDays / 7);
+    return `${weeks} ${weeks === 1 ? 'week' : 'weeks'} ago`;
+  } else {
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  }
+}
+
+function formatSalary(salary: { min: number; max: number; currency: string }): string {
+  if (!salary || !salary.min || !salary.max) return 'Salary not specified';
+
+  const formatter = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: salary.currency,
+    maximumFractionDigits: 0,
+  });
+
+  return `${formatter.format(salary.min)} - ${formatter.format(salary.max)}`;
+}
+
+function isDeadlineSoon(dateString: string): boolean {
+  if (!dateString) return false;
+
+  const deadline = new Date(dateString);
+  const now = new Date();
+  const diffTime = deadline.getTime() - now.getTime();
+  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+  return diffDays <= 3 && diffDays >= 0;
+}
+
+

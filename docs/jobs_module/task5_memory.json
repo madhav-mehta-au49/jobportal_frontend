@@ -1,0 +1,87 @@
+{
+  "feature": "Task 5: Improve Recommendations & Dynamic Content",
+  "scope": "Replace mock data with live, contextual content",
+  "status": "🔄 In progress",
+  "tasks": {
+    "validation": {
+      "status": "✓ Complete",
+      "items": [
+        "✓ Verify backend routes and controllers for fetching dynamic content",
+        "✓ Check database migrations for tables related to recommendations and dynamic content", 
+        "✓ Ensure frontend components handle API responses correctly"
+      ]
+    },
+    "backend_implementation": {
+      "status": "✓ Complete",
+      "items": [
+        "✓ Create skills table migration with status column",
+        "✓ Enhance similar jobs recommendation algorithm",
+        "✓ Update SkillController.trending() to filter by status",
+        "✓ Add caching to trending skills and similar jobs endpoints",
+        "✓ Add comprehensive error handling and logging",
+        "✓ Create database seeders for testing data",
+        "✓ Add skill management endpoints for admin",
+        "✓ Create enhanced similarity calculation with multiple factors"
+      ]
+    },
+    "frontend_implementation": {
+      "status": "📌 In Progress",
+      "items": [
+        "📌 Create RecommendationService for API calls",
+        "📌 Replace mock data in SimilarJobs component with API integration",
+        "📌 Replace mock data in Trending Skills component with API integration",
+        "📌 Add loading states and error handling UI components",
+        "📌 Implement responsive design improvements for mobile (6.94 inch)",
+        "📌 Evaluate and redesign Trending Skills for better visibility",
+        "📌 Add animations and improved UX for dynamic content",
+        "📌 Create widget system for reusable components"
+      ]
+    },
+    "admin_panel": {
+      "status": "📌 Pending",
+      "items": [
+        "Create admin controller for skills management",
+        "Add admin routes for skill CRUD operations",
+        "Create admin UI for managing trending skills",
+        "Add skill status toggle functionality (active/inactive)",
+        "Create admin dashboard widgets for skill analytics"
+      ]
+    },
+    "testing": {
+      "status": "📌 Pending",
+      "items": [
+        "Write unit tests for backend controllers and services",
+        "Write integration tests for API endpoints", 
+        "Create frontend component unit tests",
+        "Write end-to-end tests using Playwright",
+        "Performance testing for recommendation algorithms",
+        "Mobile responsiveness testing across devices",
+        "Load testing for caching mechanisms"
+      ]
+    }
+  },
+  "schemas": {
+    "skill": {
+      "id": "number",
+      "name": "string",
+      "status": "boolean",
+      "trending_score": "number",
+      "last_trending_update": "datetime"
+    },
+    "similar_job_response": {
+      "jobs": "array",
+      "factors": "array"
+    }
+  },
+  "edge_cases": [
+    "Empty similar jobs results - handled with fallback",
+    "No trending skills available - fallback to popular skills",
+    "API failures and fallback handling - implemented caching",
+    "Mobile responsive design for 6.94 inch screens - pending frontend work"
+  ],
+  "reusable_patterns": {
+    "similarity_calculation": "Enhanced algorithm with multiple factors (title, skills, company, category, salary)",
+    "caching_strategy": "Redis caching with 1 hour TTL for similar jobs and trending skills",
+    "admin_routes": "Protected admin routes with middleware for skill management"
+  }
+}

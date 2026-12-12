@@ -1,0 +1,63 @@
+# dependencies
+node_modules
+.npm
+.pnp
+.pnp.js
+
+# testing
+coverage
+.nyc_output
+
+# next.js
+.next/
+out/
+build
+dist
+
+# production
+.vercel
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# local env files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# cache
+.cache
+.parcel-cache
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# git
+.git
+.gitignore
+.gitattributes
+
+# other
+README.md
+.prettierrc
+.eslintrc.js
+.editorconfig
+playwright.config.ts
+jest.config.js
+jest.setup.js

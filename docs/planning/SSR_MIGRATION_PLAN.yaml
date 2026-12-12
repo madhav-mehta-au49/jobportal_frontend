@@ -1,0 +1,1270 @@
+openapi: 3.0.0
+info:
+  title: SSR Migration Plan - JobLumin Next.js Application
+  description: |
+    Comprehensive component-wise analysis and action plan for migrating
+    client-side pages to Server-Side Rendering (SSR) while preserving
+    all interactive functionality.
+  version: 1.0.0
+  contact:
+    name: Development Team
+    email: dev@joblumin.com
+
+servers:
+  - url: https://joblumin.com
+    description: Production server
+  - url: http://localhost:3000
+    description: Development server
+
+tags:
+  - name: homepage
+    description: Homepage migration analysis
+  - name: job-listing
+    description: Job listing page migration
+  - name: company-listing
+    description: Company listing page migration
+  - name: candidate-page
+    description: Candidate profile page migration
+  - name: components
+    description: Shared component analysis
+  - name: migration-actions
+    description: Step-by-step migration tasks
+
+paths:
+  /analysis/homepage:
+    get:
+      tags:
+        - homepage
+      summary: Homepage Component Analysis
+      description: |
+        Analyzing app/page.tsx and all its dependencies for SSR migration.
+        Status: IN PROGRESS
+      responses:
+        '200':
+          description: Analysis in progress
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageAnalysis'
+
+components:
+  schemas:
+    PageAnalysis:
+      type: object
+      required:
+        - path
+        - currentStatus
+        - migrationComplexity
+        - components
+        - dependencies
+        - actions
+      properties:
+        path:
+          type: string
+          example: "app/page.tsx"
+        currentStatus:
+          type: string
+          enum: [client-only, hybrid, server-component]
+        migrationComplexity:
+          type: string
+          enum: [low, medium, high]
+        estimatedEffort:
+          type: string
+          example: "2-3 days"
+        components:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentAnalysis'
+        dependencies:
+          type: array
+          items:
+            $ref: '#/components/schemas/Dependency'
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MigrationAction'
+
+    ComponentAnalysis:
+      type: object
+      properties:
+        name:
+          type: string
+        path:
+          type: string
+        type:
+          type: string
+          enum: [client-component, server-component, shared]
+        clientRequirements:
+          type: array
+          items:
+            type: string
+        canBeServerComponent:
+          type: boolean
+        migrationStrategy:
+          type: string
+
+    Dependency:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [hook, context, service, utility, component]
+        requiresClient:
+          type: boolean
+        reason:
+          type: string
+
+    MigrationAction:
+      type: object
+      required:
+        - id
+        - title
+        - priority
+        - status
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        priority:
+          type: string
+          enum: [critical, high, medium, low]
+        status:
+          type: string
+          enum: [pending, in-progress, completed, blocked]
+        estimatedHours:
+          type: number
+        dependencies:
+          type: array
+          items:
+            type: string
+        steps:
+          type: array
+          items:
+            type: string
+        risks:
+          type: array
+          items:
+            type: string
+        testingRequired:
+          type: array
+          items:
+            type: string
+
+# ==============================================================================
+# HOMEPAGE ANALYSIS (app/page.tsx) - COMPLETED
+# ==============================================================================
+
+x-homepage-analysis:
+  page: app/page.tsx
+  currentStatus: client-only
+  totalLines: 1516
+  migrationComplexity: high
+  estimatedEffort: "3-4 days"
+  priority: critical
+  
+  # Component Dependencies
+  dependencies:
+    imports:
+      - name: "React hooks"
+        items: ["Suspense", "useEffect", "useState"]
+        requiresClient: true
+        reason: "State management and side effects"
+      
+      - name: "Next.js"
+        items: ["Link", "Image", "useRouter", "usePathname"]
+        requiresClient: mixed
+        reason: "useRouter/usePathname require client, Link/Image can be server"
+      
+      - name: "Icons"
+        items: ["react-icons/fi (6 icons)"]
+        requiresClient: false
+        reason: "Can be rendered server-side"
+      
+      - name: "Components"
+        items:
+          - Header
+          - SubHeader
+          - Footer
+          - EmployeeHeader
+          - CompactJobCard
+          - JobsByCategorySection
+          - FAQSection
+          - CompanyLogo
+          - CandidateProfileImage
+          - DefaultAvatar
+          - StructuredData
+        requiresClient: mixed
+        reason: "Mix of client and server components"
+      
+      - name: "Contexts/Hooks"
+        items:
+          - useUser (UserContext)
+          - useAnalytics
+          - usePageTracking
+        requiresClient: true
+        reason: "Client-side state management"
+      
+      - name: "Services"
+        items:
+          - successStoryService
+          - JobService
+          - JobCategoryService
+          - CandidateService
+          - StatsService
+        requiresClient: false
+        reason: "Can be called server-side"
+  
+  # Client-Side Requirements Analysis
+  clientRequirements:
+    stateManagement:
+      - searchType: "Toggle between jobs/candidates search"
+      - searchQuery: "Real-time search input"
+      - searchLocation: "Location filter input"
+      - searchResults: "Dynamic search results"
+      - showResults: "Toggle search results panel"
+      - searching: "Loading state for search"
+      - featuredJobs: "Featured jobs list"
+      - otherJobs: "Latest jobs list"
+      - successStories: "Success stories data"
+      - loading: "Global loading state"
+      - error: "Error state"
+      - stats: "Homepage statistics"
+      - categories: "Job categories list"
+    
+    effectsAndAPIs:
+      - name: "Role-based search type"
+        dependency: "useUser context"
+        canMoveToServer: false
+      
+      - name: "Clear search on type change"
+        dependency: "searchType state"
+        canMoveToServer: false
+      
+      - name: "Auto-search on 3+ characters"
+        dependency: "searchQuery/searchLocation state"
+        canMoveToServer: false
+      
+      - name: "Fetch jobs/stats/categories"
+        apis:
+          - JobService.getFeaturedJobs()
+          - JobService.getJobs()
+          - successStoryService.getAll()
+          - StatsService.getHomepageStats()
+          - JobCategoryService.getTopCategories()
+        canMoveToServer: true
+        priority: high
+      
+      - name: "Search functionality"
+        apis:
+          - JobService.searchJobs() or CandidateService.search()
+        canMoveToServer: false
+        reason: "Triggered by user input"
+      
+      - name: "Analytics tracking"
+        dependency: "useAnalytics hook"
+        canMoveToServer: false
+      
+      - name: "Intersection Observer"
+        dependency: "Browser API"
+        canMoveToServer: false
+    
+    interactions:
+      - Search form submission
+      - Real-time search (3+ chars)
+      - Tab switching (jobs/candidates)
+      - Card clicks with analytics
+      - CTA button clicks with tracking
+      - Navigation on search results
+  
+  # Component Breakdown
+  components:
+    - name: "WebContent"
+      type: client-component
+      lines: "46-1490"
+      complexity: very-high
+      canBeServerComponent: false
+      reason: "Heavy state management and interactions"
+      subComponents:
+        - Hero Section with Search
+        - Search Results Panel
+        - Stats Section
+        - Featured Jobs Section
+        - Latest Jobs Section
+        - Jobs By Category Section
+        - Categories Grid
+        - For Employers Section
+        - Testimonials Section
+        - CTA Section
+        - FAQ Section
+    
+    - name: "CompactJobCard"
+      path: "components/CompactJobCard.tsx"
+      type: client-component
+      lines: 128
+      requiresClient: true
+      reason: "Uses useRouter for navigation"
+      migrationStrategy: "Keep as client component"
+    
+    - name: "JobsByCategorySection"
+      path: "components/JobsByCategorySection.tsx"
+      type: client-component
+      lines: 249
+      requiresClient: true
+      reason: "Uses useEffect for data fetching and cache"
+      migrationStrategy: "Convert to server component with server-side data fetch"
+
+# Migration Strategy for Homepage
+x-homepage-migration-strategy:
+  approach: "Server Component with Client Islands"
+  
+  steps:
+    - id: "HP-001"
+      title: "Create ServerHomepage component"
+      priority: high
+      description: |
+        Create new server component that fetches all SEO-critical data server-side
+      tasks:
+        - "Fetch jobs, stats, categories, success stories server-side"
+        - "Render static SEO content (H1, meta descriptions, structured data)"
+        - "Pass data as props to client components"
+      files:
+        - app/page.tsx (convert to server component)
+        - app/components/ServerHomepage.tsx (new)
+    
+    - id: "HP-002"
+      title: "Create ClientHomepage component"
+      priority: high
+      description: |
+        Extract all interactive logic into client component
+      tasks:
+        - "Move all useState, useEffect to ClientHomepage"
+        - "Move search functionality"
+        - "Move analytics tracking"
+        - "Move user context usage"
+        - "Accept initialData props from server"
+      files:
+        - app/components/ClientHomepage.tsx (new)
+    
+    - id: "HP-003"
+      title: "Create HeroSection client component"
+      priority: high
+      description: |
+        Isolate search hero section into client component
+      tasks:
+        - "Extract hero with search form"
+        - "Keep role-based search type logic"
+        - "Keep real-time search"
+        - "Keep search results panel"
+      files:
+        - app/components/homepage/HeroSection.tsx (new)
+    
+    - id: "HP-004"
+      title: "Create StatsSection server component"
+      priority: medium
+      description: |
+        Create server component for stats display
+      tasks:
+        - "Accept stats from server"
+        - "Render static stats HTML"
+        - "No client interactions needed"
+      files:
+        - app/components/homepage/StatsSection.tsx (new)
+    
+    - id: "HP-005"
+      title: "Update JobsByCategorySection"
+      priority: medium
+      description: |
+        Convert to server component or accept server data
+      tasks:
+        - "Option A: Convert to pure server component"
+        - "Option B: Accept initialData and keep client cache"
+        - "Remove client-side API calls"
+      files:
+        - components/JobsByCategorySection.tsx (modify)
+    
+    - id: "HP-006"
+      title: "Test and validate"
+      priority: critical
+      description: |
+        Comprehensive testing of all functionality
+      tasks:
+        - "Test search functionality"
+        - "Test role-based search (candidate/employer)"
+        - "Test analytics tracking"
+        - "Test navigation and routing"
+        - "Validate SEO content in view-source"
+        - "Test with different user states (guest/auth)"
+      testing:
+        - Functional testing
+        - SEO validation
+        - Performance testing
+        - Analytics verification
+
+# Analysis Status: HOMEPAGE COMPLETED
+# Next: Job Listing Page Analysis
+
+# ==============================================================================
+# JOB LISTING PAGE ANALYSIS (app/user/jobs/page.tsx) - COMPLETED
+# ==============================================================================
+
+x-job-listing-analysis:
+  page: app/user/jobs/page.tsx
+  currentStatus: client-only
+  totalLines: 815
+  migrationComplexity: high
+  estimatedEffort: "3-4 days"
+  priority: high
+  
+  dependencies:
+    imports:
+      - name: "React hooks"
+        items: ["useState", "useEffect", "Suspense"]
+        requiresClient: true
+      
+      - name: "Next.js"
+        items: ["useSearchParams"]
+        requiresClient: true
+        reason: "URL parameter reading"
+      
+      - name: "Custom hooks"
+        items: ["useJobSearch", "useJobActions", "useAnalytics", "usePageTracking", "useToast"]
+        requiresClient: true
+      
+      - name: "Components"
+        items:
+          - Footer
+          - SubHeader
+          - JobListingCard
+          - JobFilterMenu (client-heavy)
+          - EnhancedJobSort
+          - RightSidebarCard
+          - Header
+          - EmployeeHeader
+          - Pagination
+          - JobApplyWrapper
+          - StructuredData
+        requiresClient: mixed
+      
+      - name: "Services"
+        items:
+          - JobCategoryService
+          - formatSalary
+        requiresClient: false
+        reason: "Can be server-side"
+  
+  clientRequirements:
+    stateManagement:
+      - searchKeyword: "Search input value"
+      - categoryId: "Selected category ID"
+      - categoryName: "Selected category name"
+      - filters: "Complex filter object (JobSearchFilters)"
+      - isApplicationModalOpen: "Apply modal state"
+      - selectedJob: "Job for application"
+    
+    effectsAndAPIs:
+      - name: "URL param synchronization"
+        params: ["search", "skills", "category", "location", "job_type", "location_type", "experience_level"]
+        dependency: "useSearchParams"
+        canMoveToServer: true
+        serverStrategy: "Read from searchParams prop in Server Component"
+      
+      - name: "Category slug to ID lookup"
+        apis: ["JobCategoryService.getCategoryBySlug()"]
+        canMoveToServer: true
+        fallbackData: "Static category mappings (14 categories)"
+      
+      - name: "Job search API"
+        apis: ["useJobSearch hook → JobService.searchJobs()"]
+        canMoveToServer: true
+        priority: critical
+      
+      - name: "Analytics tracking"
+        dependency: "useAnalytics, usePageTracking"
+        canMoveToServer: false
+    
+    interactions:
+      - Filter changes (dropdowns, checkboxes)
+      - Sort dropdown selection
+      - Pagination clicks
+      - Job card clicks
+      - Apply button clicks
+      - URL parameter updates
+  
+  components:
+    - name: "JobFilterMenu"
+      path: "app/user/components/jobs/JobFilterMenu.tsx"
+      type: client-component
+      lines: 283
+      requiresClient: true
+      reason: "Dropdown state, click outside handling, checkbox state"
+      migrationStrategy: "Keep as client component, accept server filter data"
+    
+    - name: "JobListingCard"
+      path: "app/user/components/jobs/jobCard.tsx"
+      type: client-component
+      requiresClient: true
+      reason: "useUser context, useRouter for navigation"
+      migrationStrategy: "Keep as client component"
+    
+    - name: "EnhancedJobSort"
+      path: "components/widgets/EnhancedJobSort.tsx"
+      type: client-component
+      requiresClient: true
+      reason: "Dropdown state management"
+      migrationStrategy: "Keep as client component"
+    
+    - name: "Pagination"
+      path: "app/components/ui/Pagination.tsx"
+      type: client-component
+      requiresClient: true
+      reason: "Page navigation, scroll behavior"
+      migrationStrategy: "Can be converted to server component with URL-based pagination"
+
+x-job-listing-migration-strategy:
+  approach: "Server Component with URL-based State + Client Islands"
+  
+  advantages:
+    - All job data in initial HTML for SEO
+    - Filters reflected in URL (shareable, bookmarkable)
+    - Server-side data fetching (faster, cacheable)
+    - Client components only for interactions
+  
+  steps:
+    - id: "JL-001"
+      title: "Convert page.tsx to Server Component"
+      priority: critical
+      tasks:
+        - "Make page.tsx async Server Component"
+        - "Read searchParams from props (Next.js 13+ pattern)"
+        - "Fetch jobs server-side based on URL params"
+        - "Render SEO-critical content (job listings)"
+      files:
+        - app/user/jobs/page.tsx
+    
+    - id: "JL-002"
+      title: "Create ClientJobsPage component"
+      priority: high
+      tasks:
+        - "Extract filter UI logic"
+        - "Extract pagination logic"
+        - "Keep analytics tracking"
+        - "Accept initialJobs and initialFilters from server"
+      files:
+        - app/user/jobs/ClientJobsPage.tsx (new)
+    
+    - id: "JL-003"
+      title: "Update filter/sort components"
+      priority: medium
+      tasks:
+        - "Make components controlled by URL params"
+        - "Use Link or router.push for filter changes"
+        - "Update URL instead of just state"
+      files:
+        - Multiple component files
+
+# ==============================================================================
+# COMPANY LISTING PAGE ANALYSIS (app/companies/page.tsx) - COMPLETED
+# ==============================================================================
+
+x-company-listing-analysis:
+  page: app/companies/page.tsx
+  currentStatus: client-only
+  totalLines: 276
+  migrationComplexity: medium
+  estimatedEffort: "2-3 days"
+  priority: medium
+  
+  dependencies:
+    similar_to: "job-listing-page"
+    differences:
+      - "Simpler filter structure"
+      - "Company-specific sort options"
+      - "Uses useCompanySearch hook"
+      - "Has isClient hydration check"
+  
+  clientRequirements:
+    stateManagement:
+      - filters: "CompanyFilter object (sort_by, industry, size, location, search, page)"
+      - userRole: "User role from localStorage"
+      - isClient: "Hydration guard"
+    
+    effectsAndAPIs:
+      - name: "Company search"
+        apis: ["useCompanySearch hook → companyService.searchCompanies()"]
+        canMoveToServer: true
+      
+      - name: "URL param sync"
+        params: ["search"]
+        canMoveToServer: true
+  
+  migrationStrategy:
+    approach: "Same as Job Listing - Server Component + URL state"
+    complexity: "Lower than jobs (simpler filters)"
+    estimatedEffort: "2-3 days"
+
+# ==============================================================================
+# CANDIDATE PAGE ANALYSIS (app/user/candidate/[slug]/page.tsx) - COMPLETED
+# ==============================================================================
+
+x-candidate-page-analysis:
+  page: app/user/candidate/[slug]/page.tsx
+  currentStatus: hybrid
+  totalLines: 2841
+  migrationComplexity: medium-high
+  estimatedEffort: "2-3 days"
+  priority: low
+  notes: "Already has SSR metadata via layout.tsx"
+  
+  currentSSRStatus:
+    hasLayoutMetadata: true
+    layoutPath: "app/user/candidate/[slug]/layout.tsx"
+    metadataGeneration: "generateMetadata() - server-side"
+    seoStatus: "Partially compliant (metadata OK, content client-rendered)"
+  
+  dependencies:
+    imports:
+      - name: "React hooks"
+        items: ["useState", "useEffect"]
+        requiresClient: true
+      
+      - name: "Next.js"
+        items: ["useParams", "useRouter", "useSearchParams"]
+        requiresClient: true
+      
+      - name: "React Query"
+        items: ["useQueryClient"]
+        requiresClient: true
+      
+      - name: "Massive component imports"
+        count: 30+
+        items: ["Headers", "Footers", "Modals", "Connection components", "Job cards", etc.]
+  
+  clientRequirements:
+    stateManagement:
+      - isLoading: "Loading state"
+      - candidateData: "Candidate profile data (huge object)"
+      - activeTab: "Tab navigation (profile/activity/connections/saved)"
+      - viewerRole: "User role checking"
+      - isProfileOwner: "Ownership check"
+      - isDownloading: "Resume download state"
+      - connectionRequestCount: "Real-time connection count"
+      - showDownloadModal: "Download confirmation modal"
+      - showContactUnlockModal: "Contact unlock modal"
+      - isContactUnlocked: "Contact unlock status"
+      - showRechargeModal: "Wallet recharge modal"
+      - Many more states (20+ useState calls)
+    
+    effectsAndAPIs:
+      - name: "Fetch candidate by slug"
+        apis: ["getCandidateBySlug()"]
+        canMoveToServer: true
+        priority: critical
+      
+      - name: "Fetch saved jobs"
+        apis: ["JobService API calls"]
+        canMoveToServer: true
+      
+      - name: "Connection management"
+        apis: ["connectionService"]
+        canMoveToServer: false
+        reason: "Real-time updates"
+      
+      - name: "Resume download/unlock"
+        apis: ["resumeDownloadService", "unlockCandidateContact"]
+        canMoveToServer: false
+        reason: "Requires user interaction and wallet"
+      
+      - name: "Tab switching from URL"
+        dependency: "searchParams"
+        canMoveToServer: mixed
+    
+    interactions:
+      - Tab navigation (profile, activity, connections, saved)
+      - Resume download with points deduction
+      - Contact unlock with payment
+      - Connect button
+      - Save/unsave jobs
+      - Modal interactions (download, unlock, recharge)
+      - Real-time connection updates
+  
+  migrationStrategy:
+    approach: "Hybrid - Keep client for rich interactions, improve data fetching"
+    priority: low
+    reason: "Already has SSR metadata, heavy interactive features"
+    
+    improvements:
+      - id: "CP-001"
+        title: "Server-fetch candidate data"
+        description: "Move getCandidateBySlug() to server component"
+        impact: "SEO improvement for profile content"
+      
+      - id: "CP-002"
+        title: "Server-fetch saved jobs"
+        description: "Initial saved jobs can be server-fetched"
+        impact: "Minor SEO improvement"
+      
+      - id: "CP-003"
+        title: "Keep client for interactions"
+        description: "All modals, real-time features stay client-side"
+        impact: "No functionality loss"
+    
+    recommendation: "Defer migration - already has good SEO, complex interactions"
+
+# Analysis Status: ALL PAGES COMPLETED
+
+# ==============================================================================
+# COMPREHENSIVE MIGRATION ACTION PLAN
+# ==============================================================================
+
+x-migration-roadmap:
+  overview: |
+    Phased approach to convert client-only pages to SSR while preserving
+    100% functionality. Total estimated time: 8-12 days across 3 phases.
+  
+  phases:
+    - phase: 1
+      name: "Critical SEO Fixes (Zero Risk)"
+      duration: "1-2 days"
+      risk: "None"
+      actions:
+        - AUTH_PAGES_NOINDEX
+        - MIDDLEWARE_ROBOTS_HEADERS
+        - TRAILING_SLASH_CONFIG
+        - STATIC_SITEMAP
+    
+    - phase: 2
+      name: "Homepage SSR Migration"
+      duration: "3-4 days"
+      risk: "Low (tested patterns)"
+      actions:
+        - HOMEPAGE_SERVER_COMPONENT
+        - HOMEPAGE_CLIENT_ISLANDS
+        - HOMEPAGE_TESTING
+    
+    - phase: 3
+      name: "Listing Pages SSR (Optional)"
+      duration: "4-6 days"
+      risk: "Medium (complex refactor)"
+      actions:
+        - JOBS_LISTING_SSR
+        - COMPANIES_LISTING_SSR
+        - COMPREHENSIVE_TESTING
+
+# ==============================================================================
+# DETAILED MIGRATION ACTIONS
+# ==============================================================================
+
+x-migration-actions:
+  
+  # PHASE 1: ZERO-RISK AUTH/ADMIN FIXES
+  
+  - id: AUTH-001
+    title: "Add noindex metadata to auth pages"
+    phase: 1
+    priority: critical
+    status: pending
+    estimatedHours: 2
+    risk: none
+    impact: "Prevents indexing of auth pages"
+    
+    steps:
+      - "Create app/login/layout.tsx with noindex metadata"
+      - "Create app/signup/layout.tsx with noindex metadata"
+      - "Update app/admin/layout.tsx to add metadata export"
+      - "Create app/reset-password/layout.tsx if needed"
+      - "Create app/auth/*/layout.tsx files"
+    
+    files:
+      create:
+        - path: "app/login/layout.tsx"
+          content: |
+            import { Metadata } from 'next';
+            
+            export const metadata: Metadata = {
+              title: 'Login - JobLumin',
+              robots: { index: false, follow: false },
+            };
+            
+            export default function LoginLayout({ children }) {
+              return <>{children}</>;
+            }
+        
+        - path: "app/signup/layout.tsx"
+          content: |
+            import { Metadata } from 'next';
+            
+            export const metadata: Metadata = {
+              title: 'Sign Up - JobLumin',
+              robots: { index: false, follow: false },
+            };
+            
+            export default function SignupLayout({ children }) {
+              return <>{children}</>;
+            }
+        
+        - path: "app/admin/layout.tsx"
+          action: "Add metadata export to existing file"
+    
+    testing:
+      - "curl -I https://joblumin.com/login | grep robots"
+      - "View page source and verify noindex meta tag"
+      - "Test login functionality still works"
+      - "Test signup flow unchanged"
+    
+    validation:
+      - "Login page shows noindex in HTML"
+      - "Signup page shows noindex in HTML"
+      - "All auth flows function normally"
+  
+  - id: AUTH-002
+    title: "Add X-Robots-Tag headers via middleware"
+    phase: 1
+    priority: high
+    status: pending
+    estimatedHours: 1
+    risk: none
+    impact: "Redundant layer for crawl control"
+    
+    steps:
+      - "Enhance existing middleware.ts"
+      - "Add header logic after auth checks"
+      - "Apply to auth/admin routes"
+    
+    files:
+      modify:
+        - path: "middleware.ts"
+          changes: |
+            // Add after existing auth logic, before return
+            const response = NextResponse.next();
+            
+            const noindexPaths = ['/admin', '/auth', '/login', '/signup', 
+                                  '/reset-password', '/dashboard', '/wallet'];
+            
+            if (noindexPaths.some(path => currentPath.startsWith(path))) {
+              response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+            }
+            
+            return response;
+    
+    testing:
+      - "curl -I https://joblumin.com/login | grep X-Robots-Tag"
+      - "Test auth redirects still work"
+    
+    validation:
+      - "X-Robots-Tag header present on auth pages"
+      - "No impact on functionality"
+  
+  - id: CONFIG-001
+    title: "Add trailing slash normalization"
+    phase: 1
+    priority: medium
+    status: pending
+    estimatedHours: 0.5
+    risk: none
+    
+    files:
+      modify:
+        - path: "next.config.mjs"
+          changes: |
+            let config = {
+              trailingSlash: false, // Add this line
+              output: 'standalone',
+              // ... rest of config
+            }
+    
+    testing:
+      - "Test navigation works"
+      - "Test all major pages load"
+    
+    validation:
+      - "URLs have consistent format"
+      - "No duplicate URL issues"
+  
+  - id: SITEMAP-001
+    title: "Create static sitemap for public pages"
+    phase: 1
+    priority: medium
+    status: pending
+    estimatedHours: 1
+    
+    files:
+      create:
+        - path: "app/sitemap.ts"
+          content: |
+            import { MetadataRoute } from 'next';
+            
+            export default function sitemap(): MetadataRoute.Sitemap {
+              const baseUrl = 'https://joblumin.com';
+              const today = new Date();
+              
+              return [
+                { url: baseUrl, lastModified: today, changeFrequency: 'daily', priority: 1 },
+                { url: `${baseUrl}/about`, lastModified: today, changeFrequency: 'monthly', priority: 0.8 },
+                { url: `${baseUrl}/contact`, lastModified: today, changeFrequency: 'monthly', priority: 0.5 },
+                { url: `${baseUrl}/privacy`, lastModified: today, changeFrequency: 'monthly', priority: 0.3 },
+                { url: `${baseUrl}/terms`, lastModified: today, changeFrequency: 'monthly', priority: 0.3 },
+                { url: `${baseUrl}/for-candidates`, lastModified: today, changeFrequency: 'weekly', priority: 0.7 },
+                { url: `${baseUrl}/for-employers`, lastModified: today, changeFrequency: 'weekly', priority: 0.7 },
+                { url: `${baseUrl}/blog`, lastModified: today, changeFrequency: 'daily', priority: 0.6 },
+              ];
+            }
+    
+    testing:
+      - "Access https://joblumin.com/sitemap.xml"
+      - "Verify XML is valid"
+      - "Check GSC sitemap submission"
+  
+  # PHASE 2: HOMEPAGE SSR
+  
+  - id: HP-PLAN-001
+    title: "Create Homepage SSR Architecture Plan"
+    phase: 2
+    priority: critical
+    status: pending
+    estimatedHours: 2
+    
+    deliverables:
+      - "Component tree diagram"
+      - "Data flow documentation"
+      - "Client boundary decisions"
+      - "Testing strategy"
+  
+  - id: HP-001
+    title: "Create ServerHomepage component structure"
+    phase: 2
+    priority: critical
+    status: pending
+    estimatedHours: 4
+    dependencies: ["HP-PLAN-001"]
+    
+    steps:
+      - "Create new app/page.tsx as async Server Component"
+      - "Implement parallel data fetching"
+      - "Render static SEO content"
+      - "Pass data to client components"
+    
+    files:
+      create:
+        - path: "app/page.tsx"
+          type: "Server Component"
+          dataFetching:
+            - JobService.getFeaturedJobs(6)
+            - JobService.getJobs({ limit: 6 })
+            - StatsService.getHomepageStats()
+            - JobCategoryService.getTopCategories(20)
+            - successStoryService.getAll()
+          
+          seoContent:
+            - "H1: Find Your Dream Job Today"
+            - "Meta description via metadata"
+            - "Stats section (server-rendered)"
+            - "Structured data (homepage schema)"
+    
+    testing:
+      - "View page source - verify H1 present"
+      - "Check stats in initial HTML"
+      - "Verify structured data in HTML"
+      - "Test with JavaScript disabled"
+  
+  - id: HP-002
+    title: "Create ClientHomepage islands"
+    phase: 2
+    priority: critical
+    status: pending
+    estimatedHours: 6
+    dependencies: ["HP-001"]
+    
+    steps:
+      - "Extract interactive logic to client component"
+      - "Create HeroSection client component"
+      - "Create SearchResults client component"
+      - "Implement analytics tracking"
+    
+    files:
+      create:
+        - path: "app/components/homepage/ClientHomepage.tsx"
+          type: "Client Component ('use client')"
+          responsibilities:
+            - "Search functionality"
+            - "User context (useUser)"
+            - "Analytics tracking"
+            - "Interactive job cards"
+            - "CTA buttons"
+          
+          props:
+            - "initialFeaturedJobs: JobListing[]"
+            - "initialOtherJobs: JobListing[]"
+            - "initialStats: HomepageStats"
+            - "initialCategories: JobCategory[]"
+        
+        - path: "app/components/homepage/HeroSection.tsx"
+          type: "Client Component"
+          responsibilities:
+            - "Search form"
+            - "Role-based search type"
+            - "Real-time search"
+            - "Search results panel"
+        
+        - path: "app/components/homepage/StatsSection.tsx"
+          type: "Server Component"
+          responsibilities:
+            - "Display stats (no interaction)"
+          props:
+            - "stats: HomepageStats"
+    
+    testing:
+      - "Test search functionality"
+      - "Test role-based search (guest/candidate/employer)"
+      - "Test analytics events fire"
+      - "Test navigation works"
+      - "Test all CTAs clickable"
+  
+  - id: HP-003
+    title: "Migrate JobsByCategorySection"
+    phase: 2
+    priority: high
+    status: pending
+    estimatedHours: 3
+    dependencies: ["HP-001"]
+    
+    approach: "Option A: Pure Server Component"
+    steps:
+      - "Remove 'use client' directive"
+      - "Fetch data server-side in parent"
+      - "Pass data as props"
+      - "Remove client-side cache logic"
+    
+    alternative: "Option B: Keep client with server data"
+    steps:
+      - "Accept initialData prop"
+      - "Keep client cache for subsequent loads"
+      - "Only fetch if no initial data"
+  
+  - id: HP-TEST-001
+    title: "Comprehensive Homepage Testing"
+    phase: 2
+    priority: critical
+    status: pending
+    estimatedHours: 4
+    dependencies: ["HP-001", "HP-002", "HP-003"]
+    
+    testSuites:
+      functional:
+        - "Search functionality (jobs/candidates)"
+        - "Role-based UI (guest/candidate/employer)"
+        - "Featured jobs carousel"
+        - "Latest jobs display"
+        - "Category links navigation"
+        - "Stats display"
+        - "Success stories"
+        - "CTA buttons"
+        - "FAQ section"
+      
+      seo:
+        - "View source shows H1"
+        - "View source shows content"
+        - "Structured data valid (Google Rich Results Test)"
+        - "Lighthouse SEO score 95+"
+        - "GSC URL Inspection shows content"
+      
+      analytics:
+        - "Page view tracked"
+        - "Search tracked"
+        - "Job card clicks tracked"
+        - "Category clicks tracked"
+        - "CTA clicks tracked"
+      
+      performance:
+        - "FCP < 2.5s"
+        - "LCP < 2.5s"
+        - "TTI < 3.8s"
+        - "No hydration errors"
+  
+  # PHASE 3: LISTING PAGES (OPTIONAL)
+  
+  - id: JL-001
+    title: "Convert Jobs Listing to SSR"
+    phase: 3
+    priority: medium
+    status: pending
+    estimatedHours: 8
+    
+    approach: "Server Component with URL-based state"
+    
+    steps:
+      - "Convert page.tsx to async Server Component"
+      - "Read searchParams from props"
+      - "Fetch jobs server-side based on URL params"
+      - "Fetch category by slug server-side"
+      - "Render job listings in initial HTML"
+      - "Create ClientJobsInteractions component"
+      - "Move filters/sort to URL-based navigation"
+    
+    files:
+      modify:
+        - path: "app/user/jobs/page.tsx"
+          before: "Client Component with useEffect"
+          after: "Async Server Component"
+          changes:
+            - "Add async keyword"
+            - "Accept searchParams prop"
+            - "Fetch data with await"
+            - "Return Server Component JSX"
+        
+      create:
+        - path: "app/user/jobs/ClientJobsInteractions.tsx"
+          type: "Client Component"
+          responsibilities:
+            - "Filter UI (controlled by URL)"
+            - "Sort UI (controlled by URL)"
+            - "Pagination (controlled by URL)"
+            - "Analytics tracking"
+            - "Apply modal"
+    
+    testing:
+      - "Test all filters update URL"
+      - "Test URL changes fetch new data"
+      - "Test pagination"
+      - "Test category filtering"
+      - "View source shows job listings"
+  
+  - id: CL-001
+    title: "Convert Companies Listing to SSR"
+    phase: 3
+    priority: medium
+    status: pending
+    estimatedHours: 6
+    
+    approach: "Same as Jobs Listing"
+    complexity: "Simpler (fewer filters)"
+    
+    steps:
+      - "Follow same pattern as JL-001"
+      - "Server-fetch companies based on URL params"
+      - "Create ClientCompaniesInteractions"
+  
+  - id: FINAL-TEST-001
+    title: "End-to-End Testing Suite"
+    phase: 3
+    priority: critical
+    status: pending
+    estimatedHours: 6
+    dependencies: ["All previous actions"]
+    
+    testSuites:
+      - "Full user journey testing"
+      - "SEO validation (all pages)"
+      - "Performance benchmarking"
+      - "Analytics verification"
+      - "Cross-browser testing"
+      - "Mobile responsiveness"
+
+# ==============================================================================
+# RISK MITIGATION & ROLLBACK PLAN
+# ==============================================================================
+
+x-risk-mitigation:
+  strategies:
+    - name: "Feature Flags"
+      description: "Use environment variables to toggle between old/new implementations"
+      example: "NEXT_PUBLIC_USE_SSR_HOMEPAGE=true"
+    
+    - name: "Gradual Rollout"
+      description: "Deploy to staging first, then production with monitoring"
+    
+    - name: "A/B Testing"
+      description: "Show SSR version to 10% of traffic initially"
+    
+    - name: "Rollback Plan"
+      description: "Keep old components in separate files, easy to revert"
+      steps:
+        - "Git tag before each phase"
+        - "Document rollback steps"
+        - "Keep old components in /old/ directory"
+  
+  rollbackTriggers:
+    - "Conversion rate drops > 5%"
+    - "Error rate increases > 1%"
+    - "Page load time increases > 20%"
+    - "SEO traffic drops > 10%"
+
+# ==============================================================================
+# SUCCESS METRICS
+# ==============================================================================
+
+x-success-metrics:
+  seo:
+    - metric: "Lighthouse SEO Score"
+      target: "95+"
+      current: "~70"
+    
+    - metric: "GSC Indexed Pages"
+      target: "No auth pages indexed"
+      current: "Some auth pages may be indexed"
+    
+    - metric: "First Contentful Paint (FCP)"
+      target: "< 1.8s"
+      current: "~2.5s"
+    
+    - metric: "Largest Contentful Paint (LCP)"
+      target: "< 2.5s"
+      current: "~3.0s"
+  
+  functionality:
+    - metric: "Search Functionality"
+      target: "100% working"
+      test: "Automated tests pass"
+    
+    - metric: "Analytics Tracking"
+      target: "All events tracked"
+      test: "No broken events in GA4"
+    
+    - metric: "Conversion Rate"
+      target: "No degradation"
+      test: "Monitor for 7 days"
+  
+  performance:
+    - metric: "Time to Interactive (TTI)"
+      target: "< 3.8s"
+      current: "~4.5s"
+    
+    - metric: "Server Response Time"
+      target: "< 600ms"
+      measure: "TTFB"
+
+# ==============================================================================
+# FINAL RECOMMENDATIONS
+# ==============================================================================
+
+x-recommendations:
+  immediate:
+    - "Start with Phase 1 (1-2 days, zero risk)"
+    - "Achieves 50% of SEO goals with no functionality impact"
+    - "Quick wins: noindex metadata, X-Robots-Tag headers"
+  
+  shortTerm:
+    - "Proceed with Phase 2 (Homepage SSR)"
+    - "Significant SEO improvement"
+    - "Low risk with proper testing"
+    - "Estimated 85% SEO compliance after completion"
+  
+  longTerm:
+    - "Phase 3 (Listing Pages) is optional"
+    - "Can be deferred based on business priority"
+    - "Listing pages have some SEO via layout metadata"
+    - "Focus on homepage first for maximum impact"
+  
+  maintenance:
+    - "Document all changes"
+    - "Update onboarding for new developers"
+    - "Monitor metrics post-deployment"
+    - "Plan quarterly SEO audits"
+
+# ==============================================================================
+# END OF MIGRATION PLAN
+# ==============================================================================

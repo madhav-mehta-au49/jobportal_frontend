@@ -1,0 +1,782 @@
+openapi: 3.0.0
+info:
+  title: Centralized Polling Refactoring Plan
+  description: |
+    Component-wise implementation plan to refactor all components to use 
+    centralizedPollingService instead of direct connectionService API calls.
+    This eliminates duplicate API requests and improves performance.
+  version: 1.0.0
+  contact:
+    name: Development Team
+    email: dev@joblumin.com
+
+servers:
+  - url: http://localhost:3000
+    description: Local development server
+  - url: http://localhost:8083
+    description: Backend API server
+
+tags:
+  - name: Phase 1 - Critical Components
+    description: High-traffic components that must be refactored first
+  - name: Phase 2 - Chat Components
+    description: LinkedIn-style chat components with connection dependencies
+  - name: Phase 3 - Legacy Components
+    description: Backup and old versions that should be cleaned up
+  - name: Phase 4 - Page Components
+    description: Full page components with connection features
+  - name: Testing & Validation
+    description: Testing strategy and validation criteria
+
+paths:
+  /refactoring/phase1/connection-request-manager:
+    post:
+      tags:
+        - Phase 1 - Critical Components
+      summary: Refactor ConnectionRequestManager.tsx
+      description: |
+        **Priority**: CRITICAL (P0)
+        **Complexity**: HIGH
+        **Lines**: ~460
+        **Direct API Calls**: 3 (getSentRequests, getReceivedRequests, getConnections)
+        
+        **Current State**:
+        - Line 39: `getSentRequests()` - Loads sent connection requests
+        - Line 42: `getReceivedRequests()` - Loads received connection requests  
+        - Line 55: `getConnections()` - Loads accepted connections
+        - Manual polling on component mount and refresh
+        
+        **Target State**:
+        - Subscribe to `centralizedPollingService.subscribe('connections')`
+        - Extract sent/received/accepted from cached data
+        - Remove manual API calls
+        - Leverage burst mode on status changes
+        
+        **Implementation Steps**:
+        1. Add centralizedPollingService import
+        2. Create useEffect to subscribe to 'connections' data stream
+        3. Transform connections data to extract sent/received/accepted arrays
+        4. Remove loadRequests() and loadAcceptedConnections() direct API calls
+        5. Keep event-driven refresh via centralizedPollingService.refresh()
+        
+        **Dependencies**:
+        - Requires centralizedPollingService to return sent/received/accepted data
+        - Event listeners: connectionStatusChanged, connectionRequestAccepted
+        
+        **Testing**:
+        - Verify no duplicate API calls in DevTools Network tab
+        - Test accept/reject actions trigger proper refresh
+        - Validate UI updates within 2-3 seconds of status change
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                component_path:
+                  type: string
+                  example: "/components/ConnectionRequestManager.tsx"
+                priority:
+                  type: string
+                  enum: [P0, P1, P2, P3]
+                  example: P0
+                estimated_effort:
+                  type: string
+                  example: "2-3 hours"
+      responses:
+        '200':
+          description: Component successfully refactored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefactoringResult'
+
+  /refactoring/phase1/linked-in-floating-chat:
+    post:
+      tags:
+        - Phase 1 - Critical Components
+      summary: Refactor LinkedInFloatingChat.tsx
+      description: |
+        **Priority**: HIGH (P0)
+        **Complexity**: MEDIUM
+        **Lines**: ~356
+        **Direct API Calls**: 1 (getConnections)
+        
+        **Current State**:
+        - Line 62: `getConnections()` in loadConnections()
+        - Called on mount and when opening chat
+        
+        **Target State**:
+        - Subscribe to 'connections' data stream
+        - Filter for accepted connections only
+        - Use cached data, no manual API calls
+        
+        **Implementation Steps**:
+        1. Import centralizedPollingService
+        2. Subscribe in useEffect with [isAuthenticated, userRole] deps
+        3. Extract accepted connections from subscription callback
+        4. Remove loadConnections() API call
+        5. Keep setConnections() state update
+        
+        **Testing**:
+        - Verify chat list populates correctly
+        - Test floating chat windows open with correct connection data
+        - Confirm no duplicate /connections/accepted calls
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                component_path:
+                  type: string
+                  example: "/components/LinkedInFloatingChat.tsx"
+                priority:
+                  type: string
+                  example: P0
+      responses:
+        '200':
+          description: Component successfully refactored
+
+  /refactoring/phase1/employee-header:
+    post:
+      tags:
+        - Phase 1 - Critical Components
+      summary: Complete EmployeeHeader.tsx Migration
+      description: |
+        **Priority**: HIGH (P0) 
+        **Complexity**: LOW
+        **Status**: PARTIALLY MIGRATED ⚠️
+        **Lines**: ~1200+
+        **Direct API Calls**: 1 remaining (getReceivedRequests at line 1070)
+        
+        **Current State**:
+        - ✅ Line 666: Already uses centralizedPollingService for connection count
+        - ✅ Line 737: Already uses centralizedPollingService for connectionCount
+        - ❌ Line 1070: Still has direct `getReceivedRequests()` call in handleAccept
+        
+        **Target State**:
+        - Replace remaining direct API call with cached data from subscription
+        - Use centralizedPollingService.getCachedData('connections')
+        
+        **Implementation Steps**:
+        1. In handleAccept function, replace getReceivedRequests() call
+        2. Use centralizedPollingService.getCachedData('connections').received
+        3. Trigger immediate refresh: centralizedPollingService.refresh('connections')
+        4. Remove any remaining direct connectionService imports if unused
+        
+        **Testing**:
+        - Test accept/reject connection requests
+        - Verify unread count updates correctly
+        - Confirm no new API calls triggered on action
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                component_path:
+                  type: string
+                  example: "/components/EmployeeHeader.tsx"
+                status:
+                  type: string
+                  example: "PARTIALLY_MIGRATED"
+      responses:
+        '200':
+          description: Migration completed
+
+  /refactoring/phase2/chat-components:
+    post:
+      tags:
+        - Phase 2 - Chat Components
+      summary: Refactor Multiple Chat Component Variants
+      description: |
+        **Priority**: MEDIUM (P1)
+        **Complexity**: MEDIUM-HIGH
+        **Component Count**: 10 active chat components
+        
+        **Components to Refactor**:
+        
+        1. **LinkedInMessagingPage.tsx** (components/chat/)
+           - Lines: 159, 231, 294, 354
+           - 4x getConnections() calls on various actions
+           - Refactor: Single subscription, multiple UI sync points
+        
+        2. **GlobalChatButton.tsx** (components/chat/)
+           - Lines: 88, 120, 161
+           - 3x getConnections() calls
+           - Refactor: Use cached connections from subscription
+        
+        3. **LinkedInChatSystem.tsx** (components/chat/)
+           - Lines: 85, 119, 160
+           - 3x getConnections() calls
+           - Refactor: Subscribe once, share data with child components
+        
+        4. **FloatingLinkedInChat.tsx** (components/chat/)
+           - Lines: 83, 117, 154
+           - 3x getConnections() calls
+           - Refactor: Centralized subscription with state management
+        
+        5. **LinkedInMessagingPageNew.tsx** (components/chat/)
+           - Lines: 78, 113, 157
+           - 3x getConnections() calls
+           - Refactor: Modern approach with centralized polling
+        
+        6. **LinkedInChatManager.tsx**
+           - Line: 46
+           - 1x getConnections() call
+           - Refactor: Simple subscription replacement
+        
+        7. **LinkedInMessagingPro.tsx**
+           - Line: 68
+           - 1x getConnections() call
+           - Refactor: Subscribe on mount
+        
+        8. **DashboardMessaging.tsx**
+           - Line: 546
+           - 1x getConnections() call
+           - Refactor: Use centralized polling
+        
+        9. **ChatInterface.tsx**
+           - Line: 92
+           - 1x getConnections() in Promise.all
+           - Refactor: Replace parallel call with subscription
+        
+        10. **LinkedInMessagingWorking.tsx**
+            - Lines: 152-154, 296-298
+            - 6x calls (getConnections, getSentRequests, getReceivedRequests)
+            - Refactor: Replace all with single subscription
+        
+        **Common Refactoring Pattern**:
+        ```typescript
+        // BEFORE
+        const loadConnections = async () => {
+          const data = await connectionService.getConnections();
+          setConnections(data);
+        };
+        
+        // AFTER
+        useEffect(() => {
+          if (!isAuthenticated) return;
+          
+          const unsubscribe = centralizedPollingService.subscribe(
+            'connections', 
+            (data) => {
+              const accepted = data.accepted || [];
+              setConnections(accepted);
+            }
+          );
+          
+          return unsubscribe;
+        }, [isAuthenticated]);
+        ```
+        
+        **Implementation Strategy**:
+        - Phase 2A: Refactor 5 most-used components first
+        - Phase 2B: Refactor remaining 5 components
+        - Phase 2C: Cross-component testing
+        
+        **Testing**:
+        - Test each component independently
+        - Verify chat functionality (send, receive, typing indicators)
+        - Monitor for duplicate API calls across all chat components
+        - Load test with multiple chat windows open simultaneously
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                components:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      path:
+                        type: string
+                      call_count:
+                        type: integer
+      responses:
+        '200':
+          description: All chat components refactored
+
+  /refactoring/phase3/legacy-components:
+    delete:
+      tags:
+        - Phase 3 - Legacy Components
+      summary: Clean Up Legacy/Backup Components
+      description: |
+        **Priority**: LOW (P2)
+        **Action**: DELETE or ARCHIVE
+        
+        **Components to Remove**:
+        
+        1. **LinkedInMessagingWorking_corrupted_backup.tsx**
+           - Status: Corrupted backup
+           - Action: DELETE
+           - Contains outdated API calls (lines 89-91)
+        
+        2. **LinkedInMessagingWorking_new.tsx**
+           - Status: Deprecated "new" version
+           - Action: DELETE or RENAME to .old
+           - Contains API calls (lines 158-160)
+        
+        3. **LinkedInChatWindow.tsx**
+           - Status: Old implementation
+           - Action: Evaluate if still used, then delete or refactor
+           - Contains API call (line 83)
+        
+        4. **PerfectLinkedInChat.tsx**
+           - Status: Experimental/perfect version
+           - Action: Consolidate with main implementation
+           - Contains API call (line 251)
+        
+        5. **LinkedInMessaging.tsx** (root)
+           - Status: Old version without suffix
+           - Action: Check if replaced by newer version
+           - Contains API call (line 87)
+        
+        6. **LinkedInStyleMessaging.tsx**
+           - Status: Style variant
+           - Action: Merge styles or delete
+           - Contains API call (line 239)
+        
+        7. **FloatingLinkedInChat.tsx** (root, duplicate)
+           - Status: Possible duplicate of chat/FloatingLinkedInChat.tsx
+           - Action: Deduplicate
+           - Contains API calls (lines 195, 412)
+        
+        8. **LinkedInMessagingNew.tsx**
+           - Status: "New" but maybe replaced
+           - Action: Determine if active, else delete
+           - Contains API call (line 100)
+        
+        **Implementation Steps**:
+        1. Audit each file for active usage via import search
+        2. Run: `grep -r "from.*LinkedInMessagingWorking_corrupted" --include="*.tsx" --include="*.ts"`
+        3. If no imports found, safely delete
+        4. If imports exist, refactor importing component first
+        5. Archive to /archive folder before deletion (safety net)
+        
+        **Testing**:
+        - Full regression test after deletions
+        - Verify no broken imports
+        - Check build succeeds: `npm run build`
+      responses:
+        '204':
+          description: Legacy components removed
+
+  /refactoring/phase4/candidate-page:
+    post:
+      tags:
+        - Phase 4 - Page Components
+      summary: Refactor Candidate Profile Page
+      description: |
+        **Priority**: MEDIUM (P1)
+        **Complexity**: HIGH
+        **Path**: app/user/candidate/[slug]/page.tsx
+        **Lines**: ~1000+
+        **Direct API Calls**: 6 (multiple getReceivedRequests and getConnections)
+        
+        **Current State**:
+        - Line 698: `getReceivedRequests()` - Check pending requests
+        - Line 703: `getConnections()` - Check existing connections
+        - Line 808: `getReceivedRequests()` - Duplicate call
+        - Line 812: `getConnections()` - Duplicate call
+        - Line 863: `getReceivedRequests()` - Duplicate call
+        - Line 867: `getConnections()` - Duplicate call
+        
+        **Analysis**:
+        - Same pattern repeated 3 times (lines 698-703, 808-812, 863-867)
+        - Likely in different action handlers (connect, accept, reject)
+        - High redundancy indicates need for shared state
+        
+        **Target State**:
+        - Single subscription to 'connections' stream
+        - Shared state across all action handlers
+        - Derive connection status from cached data
+        
+        **Implementation Steps**:
+        1. Add centralizedPollingService subscription at page level
+        2. Create derived state: `isConnected`, `hasPendingRequest`, `connectionStatus`
+        3. Replace all 6 API calls with cached data access
+        4. Update action handlers to use centralized refresh
+        5. Add proper loading states
+        
+        **Testing**:
+        - Test all connection actions (send, accept, reject, cancel)
+        - Verify UI updates reflect correct status
+        - Monitor network tab for eliminated duplicate calls
+        - Test with multiple browser tabs open (shared polling)
+      responses:
+        '200':
+          description: Page component refactored
+
+  /validation/api-call-audit:
+    get:
+      tags:
+        - Testing & Validation
+      summary: API Call Audit Validation
+      description: |
+        **Objective**: Verify no duplicate API calls remain after refactoring
+        
+        **Validation Steps**:
+        
+        1. **Automated Grep Audit**:
+           ```bash
+           # Search for remaining direct connectionService calls
+           grep -r "connectionService\.\(getConnections\|getSentRequests\|getReceivedRequests\)" \
+             --include="*.tsx" --include="*.ts" \
+             --exclude-dir=node_modules \
+             --exclude-dir=.next \
+             --exclude="*connectionService.ts" \
+             nextdashboard/
+           
+           # Expected result: Only in connectionService.ts itself
+           ```
+        
+        2. **Browser Network Tab Audit**:
+           - Open DevTools → Network tab
+           - Filter: `/connections/`
+           - Navigate through app for 5 minutes
+           - Expected calls per 30 seconds: 1x /connections/sent, 1x /connections/received, 1x /connections/accepted
+           - Total: 3 calls every 30 seconds (not 3 per component!)
+        
+        3. **Centralized Polling Stats**:
+           ```javascript
+           // In browser console
+           centralizedPollingService.getStats();
+           
+           // Expected output:
+           {
+             activePolling: ['connections', 'notifications'],
+             subscriberCounts: { connections: 5-10, notifications: 2-3 },
+             inFlightRequests: [],
+             lastFetchTimes: { connections: '2026-01-19T...', ... }
+           }
+           ```
+        
+        4. **Component Subscription Audit**:
+           - Every component should have `unsubscribe()` in cleanup
+           - No memory leaks on component unmount
+           - Subscriber count decreases when components unmount
+        
+        **Success Criteria**:
+        - ✅ Zero direct connectionService calls outside service file
+        - ✅ API call rate < 10 requests/minute (was 50-100+)
+        - ✅ No duplicate calls in Network tab
+        - ✅ Subscriber counts match mounted components
+        - ✅ Memory stable over 30-minute session
+      responses:
+        '200':
+          description: Validation passed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationReport'
+
+  /validation/performance-metrics:
+    get:
+      tags:
+        - Testing & Validation
+      summary: Performance Improvement Metrics
+      description: |
+        **Metrics to Track**:
+        
+        **Before Refactoring** (Baseline):
+        - API calls/minute: 50-100+
+        - Network bandwidth: ~500KB-1MB/min
+        - Browser memory: Increasing over time
+        - Component re-renders: High (multiple sources)
+        - Time to data fresh: Inconsistent (0-30s)
+        
+        **After Refactoring** (Target):
+        - API calls/minute: 6-12 (60-80% reduction)
+        - Network bandwidth: <200KB/min (60% reduction)
+        - Browser memory: Stable (no leaks)
+        - Component re-renders: Coordinated (single source)
+        - Time to data fresh: Consistent (~5s with deduplication)
+        
+        **Monitoring Tools**:
+        1. Chrome DevTools → Performance
+        2. React DevTools → Profiler
+        3. Network tab with timing waterfall
+        4. Memory tab with heap snapshots
+        
+        **Load Testing**:
+        - Open 10 chat windows simultaneously
+        - Navigate between 20 candidate profiles
+        - Leave app open for 2 hours
+        - Expected: Stable performance, no degradation
+      responses:
+        '200':
+          description: Performance metrics collected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PerformanceMetrics'
+
+components:
+  schemas:
+    RefactoringResult:
+      type: object
+      properties:
+        component_name:
+          type: string
+          example: "ConnectionRequestManager"
+        status:
+          type: string
+          enum: [SUCCESS, PARTIAL, FAILED]
+          example: SUCCESS
+        api_calls_removed:
+          type: integer
+          example: 3
+        subscriber_added:
+          type: boolean
+          example: true
+        tests_passed:
+          type: boolean
+          example: true
+        git_commit:
+          type: string
+          example: "abc123def - Refactor ConnectionRequestManager to use centralized polling"
+        notes:
+          type: string
+          example: "Successfully migrated all API calls to centralized polling service"
+
+    ValidationReport:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        components_audited:
+          type: integer
+          example: 18
+        direct_api_calls_found:
+          type: integer
+          example: 0
+        duplicate_requests_detected:
+          type: integer
+          example: 0
+        centralized_polling_active:
+          type: boolean
+          example: true
+        subscriber_health:
+          type: object
+          properties:
+            total_subscribers:
+              type: integer
+              example: 8
+            orphaned_subscriptions:
+              type: integer
+              example: 0
+        validation_status:
+          type: string
+          enum: [PASS, FAIL]
+          example: PASS
+
+    PerformanceMetrics:
+      type: object
+      properties:
+        measurement_duration:
+          type: string
+          example: "30 minutes"
+        api_calls_per_minute:
+          type: number
+          format: float
+          example: 8.5
+        network_bandwidth_per_minute:
+          type: string
+          example: "180KB"
+        average_response_time:
+          type: integer
+          description: In milliseconds
+          example: 245
+        memory_growth_rate:
+          type: string
+          example: "2MB/hour"
+        browser_performance_score:
+          type: integer
+          minimum: 0
+          maximum: 100
+          example: 92
+
+x-implementation-checklist:
+  preparation:
+    - title: "Create feature branch"
+      command: "git checkout -b refactor/centralized-polling-migration"
+    - title: "Backup current state"
+      command: "git commit -am 'chore: backup before centralized polling refactor'"
+    - title: "Update centralizedPollingService to expose getCachedData()"
+      status: "VERIFY_EXISTS"
+    - title: "Document current API call baseline"
+      tool: "Browser DevTools Network tab, record 5-min baseline"
+
+  phase_1_critical:
+    - component: "ConnectionRequestManager.tsx"
+      priority: "P0"
+      estimated_hours: 2
+      depends_on: []
+    - component: "LinkedInFloatingChat.tsx"
+      priority: "P0"
+      estimated_hours: 1
+      depends_on: []
+    - component: "EmployeeHeader.tsx"
+      priority: "P0"
+      estimated_hours: 0.5
+      depends_on: []
+      notes: "Only 1 remaining API call to fix"
+
+  phase_2_chat_components:
+    phase_2a:
+      - component: "LinkedInMessagingPage.tsx"
+        priority: "P1"
+        estimated_hours: 2
+      - component: "GlobalChatButton.tsx"
+        priority: "P1"
+        estimated_hours: 1.5
+      - component: "LinkedInChatSystem.tsx"
+        priority: "P1"
+        estimated_hours: 1.5
+      - component: "FloatingLinkedInChat.tsx"
+        priority: "P1"
+        estimated_hours: 1.5
+      - component: "LinkedInMessagingPageNew.tsx"
+        priority: "P1"
+        estimated_hours: 1.5
+    phase_2b:
+      - component: "LinkedInChatManager.tsx"
+        priority: "P1"
+        estimated_hours: 1
+      - component: "LinkedInMessagingPro.tsx"
+        priority: "P1"
+        estimated_hours: 1
+      - component: "DashboardMessaging.tsx"
+        priority: "P1"
+        estimated_hours: 1
+      - component: "ChatInterface.tsx"
+        priority: "P1"
+        estimated_hours: 1
+      - component: "LinkedInMessagingWorking.tsx"
+        priority: "P1"
+        estimated_hours: 2
+
+  phase_3_cleanup:
+    - task: "Audit legacy component usage"
+      command: "grep -r 'LinkedInMessagingWorking_corrupted' --include='*.tsx'"
+    - task: "Archive unused components"
+      target_dir: "components/archive/pre-centralized-polling/"
+    - task: "Delete confirmed unused files"
+      safety: "Run build test before deletion"
+
+  phase_4_pages:
+    - component: "app/user/candidate/[slug]/page.tsx"
+      priority: "P1"
+      estimated_hours: 3
+      notes: "Complex page with 6 duplicate API calls"
+
+  testing_validation:
+    unit_tests:
+      - "Test centralized polling subscription lifecycle"
+      - "Test unsubscribe prevents memory leaks"
+      - "Test burst mode triggers correctly"
+    integration_tests:
+      - "Test connection actions (send, accept, reject)"
+      - "Test chat functionality across components"
+      - "Test multi-tab synchronization"
+    performance_tests:
+      - "Measure API call reduction (target: 60-80%)"
+      - "Monitor memory over 2-hour session"
+      - "Load test with 10 simultaneous chat windows"
+
+  rollout_strategy:
+    - stage: "Development"
+      actions:
+        - "Complete Phase 1 (3 components)"
+        - "Test locally"
+        - "Commit: 'feat: migrate critical components to centralized polling'"
+    - stage: "Staging"
+      actions:
+        - "Complete Phases 2-3"
+        - "Full regression testing"
+        - "Performance audit"
+        - "Commit: 'feat: complete centralized polling migration'"
+    - stage: "Production"
+      actions:
+        - "Deploy with feature flag (optional)"
+        - "Monitor error rates"
+        - "Collect performance metrics"
+        - "Validate API call reduction"
+
+  success_criteria:
+    technical:
+      - "Zero direct connectionService calls (excluding service file itself)"
+      - "API calls reduced by 60-80%"
+      - "No memory leaks over 2-hour session"
+      - "All tests passing (unit + integration)"
+      - "Build succeeds with zero TypeScript errors"
+    user_experience:
+      - "Connection status updates within 5 seconds"
+      - "Chat messages load instantly"
+      - "No visible UI lag or freezing"
+      - "Multi-tab sync works correctly"
+    operational:
+      - "Server load reduced (fewer API calls)"
+      - "Network bandwidth reduced by 60%"
+      - "No increase in error rates"
+      - "Monitoring shows stable performance metrics"
+
+x-risk-mitigation:
+  risks:
+    - risk: "Cached data stale during rapid status changes"
+      mitigation: "Burst mode triggers immediate refresh on events"
+      severity: "MEDIUM"
+    - risk: "Component unmount doesn't unsubscribe properly"
+      mitigation: "Enforce unsubscribe() in all useEffect cleanup"
+      severity: "HIGH"
+    - risk: "Multiple components fight over state"
+      mitigation: "Single source of truth from centralized service"
+      severity: "LOW"
+    - risk: "Breaking change causes production issues"
+      mitigation: "Gradual rollout by phase, extensive testing"
+      severity: "MEDIUM"
+    - risk: "Memory leaks from orphaned subscriptions"
+      mitigation: "Automated tests + manual monitoring"
+      severity: "HIGH"
+
+x-rollback-plan:
+  triggers:
+    - "Error rate increases >5%"
+    - "API call rate doesn't decrease"
+    - "Critical connection feature broken"
+    - "Memory leaks detected in production"
+  
+  actions:
+    - step: 1
+      action: "Revert last commit"
+      command: "git revert HEAD"
+    - step: 2
+      action: "Deploy previous version"
+      command: "git checkout <previous-tag> && npm run build && deploy"
+    - step: 3
+      action: "Notify team"
+      method: "Slack alert with issue details"
+    - step: 4
+      action: "Post-mortem analysis"
+      timeline: "Within 24 hours"
+
+x-documentation-updates:
+  files_to_update:
+    - "README.md - Update architecture section"
+    - "docs/POLLING_ARCHITECTURE.md - Document new patterns"
+    - "docs/COMPONENT_GUIDELINES.md - Add centralized polling usage"
+    - ".github/copilot-instructions.md - Update best practices"
+  
+  examples_to_add:
+    - "How to subscribe to centralized polling"
+    - "How to handle burst mode events"
+    - "Common pitfalls and solutions"
+    - "Performance monitoring guide"

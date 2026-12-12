@@ -1,0 +1,1267 @@
+openapi: 3.0.3
+info:
+  title: JobLumin Redis Cache Implementation Plan
+  description: |
+    Comprehensive plan for implementing Redis caching across Next.js frontend and Laravel backend
+    to optimize performance for public-facing pages and API endpoints.
+    
+    **Objectives:**
+    - Reduce database load by 70-80%
+    - Improve page load times by 50-60%
+    - Cache frequently accessed public data
+    - Implement smart cache invalidation
+    - Support distributed caching for scalability
+    
+  version: 1.0.0
+  contact:
+    name: Development Team
+    email: dev@joblumin.com
+
+servers:
+  - url: http://localhost:3000
+    description: Next.js Frontend (Development)
+  - url: http://localhost:8000/api
+    description: Laravel Backend API (Development)
+  - url: https://joblumin.com
+    description: Production Frontend
+  - url: https://api.joblumin.com
+    description: Production Backend API
+
+tags:
+  - name: Cloudflare
+    description: Cloudflare CDN caching configuration
+  - name: Infrastructure
+    description: Redis setup and configuration
+  - name: Frontend Cache
+    description: Next.js caching strategies
+  - name: Backend Cache
+    description: Laravel API caching
+  - name: Cache Invalidation
+    description: Cache invalidation strategies
+  - name: Monitoring
+    description: Cache performance monitoring
+
+paths:
+  /cloudflare/cdn-setup:
+    post:
+      tags:
+        - Cloudflare
+      summary: Cloudflare CDN Cache Configuration
+      description: |
+        **Phase 0: Cloudflare CDN Setup (Primary Cache Layer)**
+        
+        Configure Cloudflare as the first caching layer to serve static and cacheable content
+        from edge locations worldwide, reducing load on both Next.js and Redis.
+        
+        **Benefits:**
+        - Global edge network (300+ locations)
+        - Instant cache purge via API
+        - Free tier available with generous limits
+        - DDoS protection included
+        - Automatic HTTPS
+        - Reduced origin server load by 80-90%
+        
+      operationId: setupCloudflareCache
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                zone_id:
+                  type: string
+                  description: Cloudflare Zone ID for joblumin.com
+                api_token:
+                  type: string
+                  description: Cloudflare API token with cache purge permissions
+                caching_level:
+                  type: string
+                  enum: [standard, aggressive, simplified]
+                  default: standard
+              required:
+                - zone_id
+                - api_token
+      responses:
+        '200':
+          description: Cloudflare cache configured successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  cache_rules_created:
+                    type: integer
+      
+      x-cloudflare-configuration:
+        page-rules:
+          - rule: 1
+            url: "*.joblumin.com/*.{jpg,jpeg,png,gif,svg,webp,ico,css,js}"
+            settings:
+              cache_level: cache_everything
+              edge_cache_ttl: 2592000  # 30 days
+              browser_cache_ttl: 2592000
+          
+          - rule: 2
+            url: "joblumin.com/"
+            settings:
+              cache_level: cache_everything
+              edge_cache_ttl: 3600  # 1 hour
+              browser_cache_ttl: 1800  # 30 minutes
+              bypass_cache_on_cookie: "__Secure-next-auth.session-token|auth_token"
+          
+          - rule: 3
+            url: "joblumin.com/jobs/category/*"
+            settings:
+              cache_level: cache_everything
+              edge_cache_ttl: 1800  # 30 minutes
+              browser_cache_ttl: 900  # 15 minutes
+              bypass_cache_on_cookie: "auth_token"
+          
+          - rule: 4
+            url: "joblumin.com/blog/*"
+            settings:
+              cache_level: cache_everything
+              edge_cache_ttl: 3600  # 1 hour
+              browser_cache_ttl: 1800
+          
+          - rule: 5
+            url: "joblumin.com/companies"
+            settings:
+              cache_level: cache_everything
+              edge_cache_ttl: 3600
+              browser_cache_ttl: 1800
+          
+          - rule: 6
+            url: "joblumin.com/about"
+            settings:
+              cache_level: cache_everything
+              edge_cache_ttl: 86400  # 24 hours
+              browser_cache_ttl: 43200
+          
+          - rule: 7
+            url: "joblumin.com/sitemap*.xml"
+            settings:
+              cache_level: cache_everything
+              edge_cache_ttl: 3600
+              browser_cache_ttl: 3600
+          
+          - rule: 8
+            url: "api.joblumin.com/api/jobs*"
+            settings:
+              cache_level: cache_everything
+              edge_cache_ttl: 1800
+              respect_origin_headers: true
+          
+          - rule: 9
+            url: "api.joblumin.com/api/blog*"
+            settings:
+              cache_level: cache_everything
+              edge_cache_ttl: 1800
+              respect_origin_headers: true
+        
+        cache-rules-api:
+          description: Create cache rules programmatically
+          endpoint: "https://api.cloudflare.com/client/v4/zones/{zone_id}/pagerules"
+          method: POST
+          headers:
+            Authorization: "Bearer {api_token}"
+            Content-Type: "application/json"
+          
+        worker-script:
+          description: Optional Cloudflare Worker for advanced caching logic
+          code: |
+            // Cloudflare Worker for smart cache control
+            addEventListener('fetch', event => {
+              event.respondWith(handleRequest(event.request))
+            })
+            
+            async function handleRequest(request) {
+              const url = new URL(request.url)
+              
+              // Don't cache authenticated requests
+              if (request.headers.get('Authorization') || 
+                  request.headers.get('Cookie')?.includes('auth_token')) {
+                return fetch(request)
+              }
+              
+              // Define cache TTLs by path
+              const cacheTTL = getCacheTTL(url.pathname)
+              
+              // Check Cloudflare cache first
+              const cache = caches.default
+              let response = await cache.match(request)
+              
+              if (!response) {
+                // Cache miss - fetch from origin
+                response = await fetch(request)
+                
+                // Clone and cache if cacheable
+                if (response.ok && cacheTTL > 0) {
+                  const responseToCache = response.clone()
+                  const headers = new Headers(responseToCache.headers)
+                  headers.set('Cache-Control', `public, max-age=${cacheTTL}`)
+                  headers.set('X-Cache-Status', 'MISS')
+                  
+                  const cachedResponse = new Response(responseToCache.body, {
+                    status: responseToCache.status,
+                    statusText: responseToCache.statusText,
+                    headers
+                  })
+                  
+                  event.waitUntil(cache.put(request, cachedResponse))
+                }
+              } else {
+                // Cache hit
+                response = new Response(response.body, response)
+                response.headers.set('X-Cache-Status', 'HIT')
+              }
+              
+              return response
+            }
+            
+            function getCacheTTL(pathname) {
+              if (pathname === '/') return 3600
+              if (pathname.startsWith('/jobs/category/')) return 1800
+              if (pathname.startsWith('/blog/')) return 3600
+              if (pathname.startsWith('/companies')) return 3600
+              if (pathname.startsWith('/about')) return 86400
+              if (pathname.match(/\.(jpg|jpeg|png|gif|svg|webp|css|js)$/)) return 2592000
+              return 0  // Don't cache by default
+            }
+        
+        cache-headers:
+          description: Optimal cache headers to send from Next.js/Laravel
+          recommendations:
+            static-assets:
+              Cache-Control: "public, max-age=31536000, immutable"
+              CDN-Cache-Control: "public, max-age=31536000"
+            
+            homepage:
+              Cache-Control: "public, max-age=1800, stale-while-revalidate=3600"
+              CDN-Cache-Control: "public, max-age=3600"
+              Vary: "Accept-Encoding"
+            
+            job-category-pages:
+              Cache-Control: "public, max-age=900, stale-while-revalidate=1800"
+              CDN-Cache-Control: "public, max-age=1800"
+              Vary: "Accept-Encoding"
+            
+            blog-posts:
+              Cache-Control: "public, max-age=1800, stale-while-revalidate=3600"
+              CDN-Cache-Control: "public, max-age=3600"
+              Vary: "Accept-Encoding"
+            
+            api-responses:
+              Cache-Control: "public, max-age=1800, stale-while-revalidate=3600"
+              CDN-Cache-Control: "public, max-age=1800"
+              Vary: "Accept-Encoding, Authorization"
+        
+        implementation-steps:
+          - step: 1
+            title: Configure Cloudflare DNS
+            description: Ensure domain is proxied through Cloudflare (orange cloud)
+            
+          - step: 2
+            title: Install Cloudflare SDK
+            commands:
+              frontend: |
+                cd /home/prabeer/DevelopmentNov/HYLUMINIX/nextdashboard
+                npm install cloudflare
+              backend: |
+                cd /home/prabeer/DevelopmentNov/HYLUMINIX/jobportalbackend
+                composer require cloudflare/sdk
+          
+          - step: 3
+            title: Configure Environment Variables
+            files:
+              - path: nextdashboard/.env.local
+                content: |
+                  # Cloudflare Configuration
+                  CLOUDFLARE_ZONE_ID=your_zone_id
+                  CLOUDFLARE_API_TOKEN=your_api_token
+                  CLOUDFLARE_ENABLED=true
+              
+              - path: jobportalbackend/.env
+                content: |
+                  # Cloudflare Configuration
+                  CLOUDFLARE_ZONE_ID=your_zone_id
+                  CLOUDFLARE_API_TOKEN=your_api_token
+                  CLOUDFLARE_ENABLED=true
+          
+          - step: 4
+            title: Create Cloudflare Service
+            files:
+              - path: nextdashboard/app/lib/cloudflare/cloudflareService.ts
+                purpose: Cloudflare API integration for cache purging
+              
+              - path: jobportalbackend/app/Services/CloudflareService.php
+                purpose: Laravel Cloudflare integration
+          
+          - step: 5
+            title: Configure Page Rules in Cloudflare Dashboard
+            url: https://dash.cloudflare.com/
+            navigation: Your Domain → Rules → Page Rules
+          
+          - step: 6
+            title: Set up Cache Purge Webhooks
+            description: Trigger Cloudflare cache purge on content updates
+
+  /infrastructure/redis-setup:
+    post:
+      tags:
+        - Infrastructure
+      summary: Redis Infrastructure Setup (Secondary Cache Layer)
+      description: |
+        **Phase 1: Redis Installation & Configuration**
+        
+        This phase covers the complete Redis infrastructure setup for both development and production.
+        
+      operationId: setupRedisInfrastructure
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                environment:
+                  type: string
+                  enum: [development, production]
+                redis_config:
+                  $ref: '#/components/schemas/RedisConfig'
+              required:
+                - environment
+                - redis_config
+      responses:
+        '200':
+          description: Redis setup successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupResponse'
+      x-implementation-steps:
+        - step: 1
+          title: Install Redis Server
+          commands:
+            linux: |
+              # Ubuntu/Debian
+              sudo apt update
+              sudo apt install redis-server -y
+              
+              # Configure Redis for production
+              sudo nano /etc/redis/redis.conf
+              # Set maxmemory policy: maxmemory-policy allkeys-lru
+              # Set maxmemory: maxmemory 2gb
+              # Enable persistence: appendonly yes
+              
+              # Start Redis
+              sudo systemctl start redis-server
+              sudo systemctl enable redis-server
+              
+              # Verify installation
+              redis-cli ping  # Should return PONG
+            docker: |
+              # Docker Compose setup
+              docker-compose up -d redis
+          
+        - step: 2
+          title: Install Redis Client Libraries
+          commands:
+            frontend: |
+              cd /home/prabeer/DevelopmentNov/HYLUMINIX/nextdashboard
+              npm install ioredis
+              npm install --save-dev @types/ioredis
+            backend: |
+              cd /home/prabeer/DevelopmentNov/HYLUMINIX/jobportalbackend
+              composer require predis/predis
+              # Laravel already includes Redis support
+          
+        - step: 3
+          title: Configure Environment Variables
+          files:
+            - path: nextdashboard/.env.local
+              content: |
+                # Redis Configuration
+                REDIS_HOST=127.0.0.1
+                REDIS_PORT=6379
+                REDIS_PASSWORD=
+                REDIS_DB=0
+                REDIS_CACHE_TTL=3600
+                REDIS_ENABLED=true
+                
+            - path: jobportalbackend/.env
+              content: |
+                # Redis Configuration
+                CACHE_DRIVER=redis
+                REDIS_HOST=127.0.0.1
+                REDIS_PASSWORD=null
+                REDIS_PORT=6379
+                REDIS_DB=0
+                REDIS_CACHE_DB=1
+                SESSION_DRIVER=redis
+                QUEUE_CONNECTION=redis
+
+  /frontend/cache-service:
+    post:
+      tags:
+        - Frontend Cache
+      summary: Implement Next.js Redis Cache Service
+      description: |
+        **Phase 2: Frontend Cache Service Implementation**
+        
+        Create a comprehensive Redis cache service for Next.js to cache:
+        - Job listings and categories
+        - Blog posts and metadata
+        - Company profiles
+        - Candidate profiles
+        - Static content
+        
+      operationId: implementFrontendCacheService
+      responses:
+        '200':
+          description: Cache service implemented
+      x-implementation-files:
+        - path: nextdashboard/app/lib/cache/redis.ts
+          purpose: Redis client singleton
+          content: |
+            import Redis from 'ioredis';
+            
+            class RedisClient {
+              private static instance: Redis | null = null;
+              
+              static getInstance(): Redis {
+                if (!this.instance) {
+                  this.instance = new Redis({
+                    host: process.env.REDIS_HOST || '127.0.0.1',
+                    port: parseInt(process.env.REDIS_PORT || '6379'),
+                    password: process.env.REDIS_PASSWORD || undefined,
+                    db: parseInt(process.env.REDIS_DB || '0'),
+                    retryStrategy: (times) => {
+                      const delay = Math.min(times * 50, 2000);
+                      return delay;
+                    },
+                    lazyConnect: true,
+                    enableOfflineQueue: true,
+                  });
+                  
+                  this.instance.on('connect', () => {
+                    console.log('✅ Redis connected');
+                  });
+                  
+                  this.instance.on('error', (err) => {
+                    console.error('❌ Redis error:', err);
+                  });
+                }
+                return this.instance;
+              }
+            }
+            
+            export const redis = RedisClient.getInstance();
+            
+        - path: nextdashboard/app/lib/cache/cacheService.ts
+          purpose: Universal cache service with Redis backend
+          features:
+            - get: Retrieve cached data
+            - set: Store data with TTL
+            - delete: Remove specific cache key
+            - flush: Clear all cache
+            - tags: Tag-based cache invalidation
+            
+        - path: nextdashboard/app/lib/cache/cacheKeys.ts
+          purpose: Centralized cache key management
+          keys:
+            JOBS:
+              list: 'jobs:list:{filters}'
+              detail: 'jobs:detail:{id}'
+              featured: 'jobs:featured:{category?}'
+              category: 'jobs:category:{slug}'
+              search: 'jobs:search:{query}'
+            BLOG:
+              list: 'blog:list:{page}:{filters}'
+              post: 'blog:post:{slug}'
+              category: 'blog:category:{slug}'
+              author: 'blog:author:{slug}'
+              tags: 'blog:tags'
+            COMPANIES:
+              list: 'companies:list:{filters}'
+              detail: 'companies:detail:{slug}'
+              search: 'companies:search:{query}'
+            CANDIDATES:
+              list: 'candidates:list:{filters}'
+              detail: 'candidates:detail:{slug}'
+            CATEGORIES:
+              jobs: 'categories:jobs:all'
+              blog: 'categories:blog:all'
+            METADATA:
+              stats: 'metadata:stats:homepage'
+              seo: 'metadata:seo:{page}'
+            SITEMAP:
+              main: 'sitemap:main'
+              blog: 'sitemap:blog'
+              jobs: 'sitemap:jobs'
+
+  /frontend/page-caching:
+    post:
+      tags:
+        - Frontend Cache
+      summary: Implement Page-Level Caching
+      description: |
+        **Phase 3: Page-Level Cache Implementation**
+        
+        Convert client-side pages to server components where possible
+        and implement caching strategies for public pages.
+        
+      operationId: implementPageCaching
+      responses:
+        '200':
+          description: Page caching implemented
+      x-cacheable-pages:
+        static-pages:
+          - page: /
+            type: ISR
+            revalidate: 3600
+            cache_strategy: homepage_full
+            data_sources:
+              - featured_jobs
+              - job_categories
+              - success_stories
+              - homepage_stats
+            
+          - page: /about
+            type: Static
+            revalidate: 86400
+            cache_strategy: static_content
+            
+          - page: /contact
+            type: Hybrid
+            client_side: form
+            server_side: metadata
+            
+          - page: /for-employers
+            type: ISR
+            revalidate: 43200
+            
+          - page: /for-candidates
+            type: ISR
+            revalidate: 43200
+            
+        dynamic-public-pages:
+          - page: /jobs/category/[slug]
+            type: SSR with Cache
+            revalidate: 1800
+            cache_strategy: category_jobs
+            params: generateStaticParams for top categories
+            data_sources:
+              - category_by_slug
+              - jobs_by_category
+              
+          - page: /blog
+            type: ISR
+            revalidate: 1800
+            cache_strategy: blog_listing
+            
+          - page: /blog/[slug]
+            type: SSR with Cache
+            revalidate: 3600
+            cache_strategy: blog_post_detail
+            params: generateStaticParams for popular posts
+            
+          - page: /blog/category/[slug]
+            type: SSR with Cache
+            revalidate: 1800
+            
+          - page: /blog/author/[slug]
+            type: SSR with Cache
+            revalidate: 3600
+            
+          - page: /blog/tag/[slug]
+            type: SSR with Cache
+            revalidate: 3600
+            
+          - page: /companies
+            type: ISR
+            revalidate: 3600
+            cache_strategy: company_listing
+            
+        shortlink-pages:
+          - page: /j/[code]
+            description: Job shortlinks
+            cache_metadata: 3600
+            redirect: immediate
+            
+          - page: /c/[code]
+            description: Candidate shortlinks
+            cache_metadata: 3600
+            
+          - page: /co/[code]
+            description: Company shortlinks
+            cache_metadata: 3600
+
+  /backend/cache-implementation:
+    post:
+      tags:
+        - Backend Cache
+      summary: Implement Laravel API Caching
+      description: |
+        **Phase 4: Backend API Cache Implementation**
+        
+        Implement Redis caching at the Laravel API layer for:
+        - Database query results
+        - API responses
+        - Computed data
+        - Aggregations
+        
+      operationId: implementBackendCaching
+      responses:
+        '200':
+          description: Backend caching implemented
+      x-implementation:
+        configuration:
+          - file: jobportalbackend/config/cache.php
+            changes:
+              - Set default driver to 'redis'
+              - Configure cache stores
+              - Set up cache tags support
+              
+        cache-layers:
+          - layer: Repository Cache
+            description: Cache at repository/model level
+            endpoints:
+              - /api/jobs
+              - /api/job-categories
+              - /api/blog
+              - /api/companies
+              - /api/candidates
+            ttl: 3600
+            tags: [jobs, blog, companies, candidates]
+            
+          - layer: Response Cache
+            description: Cache entire API responses
+            middleware: ResponseCache
+            routes:
+              - GET /api/jobs
+              - GET /api/jobs/{id}
+              - GET /api/job-categories
+              - GET /api/blog
+              - GET /api/blog/{slug}
+              - GET /api/companies
+              - GET /api/companies/{slug}
+            headers:
+              Cache-Control: public, max-age=3600
+              
+          - layer: Query Cache
+            description: Cache database queries
+            models:
+              - Job
+              - JobCategory
+              - Blog
+              - Company
+              - Candidate
+            
+        api-endpoints-to-cache:
+          jobs:
+            - endpoint: GET /api/jobs
+              cache_key: 'api:jobs:list:{filters_hash}'
+              ttl: 1800
+              invalidate_on:
+                - Job created
+                - Job updated
+                - Job deleted
+              tags: [jobs, listings]
+              
+            - endpoint: GET /api/jobs/{id}
+              cache_key: 'api:jobs:detail:{id}'
+              ttl: 3600
+              invalidate_on:
+                - Job updated
+                - Job deleted
+              tags: [jobs, detail]
+              
+            - endpoint: GET /api/job-categories
+              cache_key: 'api:job-categories:all'
+              ttl: 7200
+              invalidate_on:
+                - Category created
+                - Category updated
+                - Category deleted
+              tags: [categories, jobs]
+              
+            - endpoint: GET /api/job-categories/slug/{slug}
+              cache_key: 'api:job-categories:slug:{slug}'
+              ttl: 7200
+              invalidate_on:
+                - Category updated
+              tags: [categories]
+              
+          blog:
+            - endpoint: GET /api/blog
+              cache_key: 'api:blog:list:{page}:{filters_hash}'
+              ttl: 1800
+              tags: [blog, listings]
+              
+            - endpoint: GET /api/blog/{slug}
+              cache_key: 'api:blog:post:{slug}'
+              ttl: 3600
+              tags: [blog, posts]
+              
+            - endpoint: GET /api/blog/categories
+              cache_key: 'api:blog:categories'
+              ttl: 7200
+              tags: [blog, categories]
+              
+            - endpoint: GET /api/blog/authors
+              cache_key: 'api:blog:authors'
+              ttl: 7200
+              tags: [blog, authors]
+              
+            - endpoint: GET /api/blog/tags
+              cache_key: 'api:blog:tags'
+              ttl: 7200
+              tags: [blog, tags]
+              
+          companies:
+            - endpoint: GET /api/companies
+              cache_key: 'api:companies:list:{filters_hash}'
+              ttl: 3600
+              tags: [companies, listings]
+              
+            - endpoint: GET /api/companies/{slug}
+              cache_key: 'api:companies:detail:{slug}'
+              ttl: 3600
+              tags: [companies, detail]
+              
+          candidates:
+            - endpoint: GET /api/candidates
+              cache_key: 'api:candidates:list:{filters_hash}'
+              ttl: 1800
+              tags: [candidates, listings]
+              privacy: public_only
+              
+          metadata:
+            - endpoint: GET /api/stats/homepage
+              cache_key: 'api:stats:homepage'
+              ttl: 1800
+              tags: [stats, homepage]
+              
+            - endpoint: GET /api/share/shortlink/{code}/meta
+              cache_key: 'api:shortlink:meta:{code}'
+              ttl: 3600
+              tags: [shortlinks, metadata]
+
+  /cache-invalidation/strategy:
+    post:
+      tags:
+        - Cache Invalidation
+      summary: Implement Multi-Layer Cache Invalidation Strategy
+      description: |
+        **Phase 5: Smart Multi-Layer Cache Invalidation**
+        
+        Implement automated cache invalidation across all layers:
+        Cloudflare Edge → Next.js → Redis → Database
+        
+        **Invalidation Order**: Always clear from bottom (origin) to top (edge)
+        
+      operationId: implementCacheInvalidation
+      responses:
+        '200':
+          description: Cache invalidation implemented
+      x-invalidation-strategies:
+        event-based:
+          description: Invalidate cache when data changes (cascade through all layers)
+          triggers:
+            - event: Job Created
+              invalidate:
+                redis:
+                  - jobs:list:*
+                  - jobs:featured:*
+                  - jobs:category:{category_slug}
+                  - sitemap:jobs
+                nextjs:
+                  - revalidatePath('/jobs/category/[slug]')
+                  - revalidatePath('/')
+                cloudflare:
+                  - purge: "/jobs/category/*"
+                  - purge: "/"
+                  - purge: "/sitemap.xml"
+                
+            - event: Job Updated
+              invalidate:
+                - jobs:detail:{id}
+                - jobs:list:*
+                - jobs:category:{category_slug}
+                
+            - event: Job Deleted
+              invalidate:
+                - jobs:detail:{id}
+                - jobs:list:*
+                - jobs:category:{category_slug}
+                - sitemap:jobs
+                
+            - event: Blog Post Published
+              invalidate:
+                - blog:list:*
+                - blog:category:{category_slug}
+                - blog:author:{author_slug}
+                - blog:tags
+                - sitemap:blog
+                
+            - event: Blog Post Updated
+              invalidate:
+                - blog:post:{slug}
+                - blog:list:*
+                
+            - event: Company Updated
+              invalidate:
+                - companies:detail:{slug}
+                - companies:list:*
+                
+            - event: Category Created/Updated/Deleted
+              invalidate:
+                - categories:*
+                - jobs:category:*
+                - sitemap:*
+                
+        time-based:
+          description: Automatic TTL-based expiration
+          rules:
+            - Static content: 24 hours
+            - Job listings: 30 minutes
+            - Blog posts: 1 hour
+            - Categories: 2 hours
+            - Stats: 30 minutes
+            - Metadata: 1 hour
+            
+        tag-based:
+          description: Invalidate by cache tags
+          implementation:
+            - Use Laravel cache tags
+            - Group related caches
+            - Bulk invalidation support
+            
+        manual:
+          description: Manual cache clearing endpoints
+          endpoints:
+            - POST /api/admin/cache/clear
+            - POST /api/admin/cache/clear/{tag}
+            - POST /api/admin/cache/warmup
+
+  /monitoring/implementation:
+    post:
+      tags:
+        - Monitoring
+      summary: Implement Cache Monitoring
+      description: |
+        **Phase 6: Cache Performance Monitoring**
+        
+        Monitor cache performance and health.
+        
+      operationId: implementCacheMonitoring
+      responses:
+        '200':
+          description: Monitoring implemented
+      x-monitoring-features:
+        metrics:
+          - Hit Rate: Percentage of requests served from cache
+          - Miss Rate: Percentage of requests requiring database
+          - Eviction Rate: Rate of cache entries being evicted
+          - Memory Usage: Redis memory consumption
+          - Latency: Cache operation response time
+          - Key Count: Number of keys in cache
+          
+        dashboards:
+          - Admin Dashboard: /admin/cache/stats
+          - Redis Commander: Optional GUI tool
+          - Laravel Telescope: Request monitoring
+          
+        alerts:
+          - Low hit rate (<60%)
+          - High memory usage (>80%)
+          - Connection failures
+          - Slow cache operations (>100ms)
+          
+        logging:
+          - Cache hits/misses
+          - Invalidation events
+          - Error tracking
+          - Performance metrics
+
+components:
+  schemas:
+    RedisConfig:
+      type: object
+      properties:
+        host:
+          type: string
+          default: '127.0.0.1'
+        port:
+          type: integer
+          default: 6379
+        password:
+          type: string
+          nullable: true
+        database:
+          type: integer
+          default: 0
+        maxmemory:
+          type: string
+          example: '2gb'
+        maxmemory_policy:
+          type: string
+          enum: [allkeys-lru, allkeys-lfu, volatile-lru, volatile-lfu]
+          default: allkeys-lru
+        persistence:
+          type: boolean
+          default: true
+          
+    SetupResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        config:
+          type: object
+          
+    CacheConfig:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          default: true
+        ttl:
+          type: integer
+          description: Default TTL in seconds
+          default: 3600
+        prefix:
+          type: string
+          default: 'joblumin'
+        tags_enabled:
+          type: boolean
+          default: true
+          
+    CacheStats:
+      type: object
+      properties:
+        hit_rate:
+          type: number
+          format: float
+        miss_rate:
+          type: number
+          format: float
+        total_keys:
+          type: integer
+        memory_used:
+          type: string
+        uptime:
+          type: integer
+
+x-implementation-roadmap:
+  phases:
+    - phase: 0
+      title: Cloudflare CDN Setup
+      duration: 0.5 days
+      tasks:
+        - Verify Cloudflare DNS configuration (orange cloud enabled)
+        - Configure Page Rules for caching
+        - Set up cache headers in Next.js
+        - Install Cloudflare SDK for cache purging
+        - Configure environment variables
+        - Test edge caching
+        - Verify cache headers
+      deliverables:
+        - Cloudflare page rules configured
+        - Cache headers implemented
+        - Purge API integrated
+        - 80%+ static asset hit rate
+    
+    - phase: 1
+      title: Redis Infrastructure Setup
+      duration: 1 day
+      tasks:
+        - Install Redis server
+        - Configure Redis for production
+        - Install client libraries
+        - Set up environment variables
+        - Test connections
+        
+    - phase: 2
+      title: Backend Cache Implementation
+      duration: 3 days
+      tasks:
+        - Create cache service layer
+        - Implement repository caching
+        - Add response cache middleware
+        - Implement query result caching
+        - Add cache tags support
+        - Test all cached endpoints
+        
+    - phase: 3
+      title: Frontend Cache Service
+      duration: 2 days
+      tasks:
+        - Create Redis client wrapper
+        - Implement cache service
+        - Define cache keys structure
+        - Add cache helper utilities
+        - Implement cache debugging tools
+        
+    - phase: 4
+      title: Page-Level Caching
+      duration: 4 days
+      tasks:
+        - Convert homepage to ISR
+        - Implement category page caching
+        - Cache blog listing and posts
+        - Cache company directory
+        - Optimize shortlink pages
+        - Implement sitemap caching
+        
+    - phase: 5
+      title: Cache Invalidation
+      duration: 2 days
+      tasks:
+        - Implement event listeners
+        - Add model observers
+        - Create invalidation service
+        - Add manual clear endpoints
+        - Test invalidation flows
+        
+    - phase: 6
+      title: Monitoring & Optimization
+      duration: 2 days
+      tasks:
+        - Add performance logging
+        - Create admin dashboard
+        - Implement alerts
+        - Load testing
+        - Fine-tune TTL values
+        - Documentation
+        
+    - phase: 7
+      title: Testing & Deployment
+      duration: 2 days
+      tasks:
+        - Integration testing
+        - Performance benchmarks
+        - Staging deployment
+        - Production deployment
+        - Monitor & adjust
+
+x-performance-targets:
+  metrics:
+    - metric: Page Load Time
+      current: 2-3 seconds
+      target: 0.5-0.8 seconds (with Cloudflare edge cache)
+      improvement: 75%
+      breakdown:
+        cloudflare_hit: 0.5-0.8s (fastest)
+        nextjs_hit: 0.8-1.2s (fast)
+        redis_hit: 1.0-1.5s (good)
+        full_miss: 2-3s (baseline)
+      
+    - metric: API Response Time
+      current: 200-500ms
+      target: 20-50ms (edge cached) / 50-100ms (Redis cached)
+      improvement: 80-90%
+      
+    - metric: Database Queries
+      current: 15-30 per page
+      target: 3-5 per page
+      improvement: 80%
+      
+    - metric: Server Load
+      current: High during peak
+      target: Stable under load
+      improvement: 70%
+      
+    - metric: Cache Hit Rate
+      target: '>70%'
+      
+    - metric: Time to First Byte (TTFB)
+      current: 600-800ms
+      target: 100-200ms
+      improvement: 75%
+
+x-cache-architecture:
+  overview: |
+    Four-layer caching strategy for maximum performance:
+    Cloudflare Edge → Next.js ISR → Redis → MySQL
+    
+  layers:
+    - layer: 1 - Cloudflare CDN Cache (Global Edge)
+      provider: Cloudflare
+      location: 300+ edge locations worldwide
+      content:
+        - Static assets (JS, CSS, images)
+        - HTML pages (public)
+        - API responses (GET only)
+        - Sitemaps and robots.txt
+      ttl: 
+        static: 2592000 (30 days)
+        html: 1800-3600 (30min-1hr)
+        api: 1800 (30 min)
+      hit_rate_target: 85-95%
+      benefits:
+        - Closest to user (fastest)
+        - Reduces origin load by 80-90%
+        - DDoS protection
+        - Free tier available
+      
+    - layer: 2 - Next.js Cache (Server)
+      type: ISR/SSR with cache
+      location: Next.js server
+      content:
+        - Pre-rendered pages (ISR)
+        - Server component output
+        - API route responses
+        - Route handlers
+      ttl: 1800-86400 (30min-24hr)
+      hit_rate_target: 70-80%
+      benefits:
+        - No external dependency
+        - Instant revalidation
+        - Built-in to Next.js
+      
+    - layer: 3 - Redis Cache (Application)
+      location: Application server (co-located with backend)
+      content:
+        - API responses
+        - Database query results
+        - Computed data and aggregations
+        - Session data
+        - Rate limiting data
+      ttl: 1800-7200 (30min-2hr)
+      hit_rate_target: 60-70%
+      benefits:
+        - Shared cache across instances
+        - Fast (sub-millisecond)
+        - Persistent across deployments
+        - Tag-based invalidation
+      
+    - layer: 4 - MySQL Cache (Database)
+      type: Query cache
+      location: MySQL server
+      content:
+        - MySQL query results
+        - Auto-managed
+      ttl: automatic
+      hit_rate_target: 40-50%
+      benefits:
+        - Automatic
+        - No code changes
+        - Database-level optimization
+  
+  request-flow:
+    example: "User requests /jobs/category/software-development"
+    steps:
+      - step: 1
+        layer: Cloudflare Edge
+        action: Check edge cache
+        cache_key: "joblumin.com/jobs/category/software-development"
+        if_hit: "Return from edge (2-20ms) ✅ FASTEST"
+        if_miss: "Forward to Next.js origin"
+        
+      - step: 2
+        layer: Next.js Server
+        action: Check ISR cache
+        if_hit: "Return from Next.js (50-100ms) ✅ FAST"
+        if_miss: "Execute server component, check Redis"
+        
+      - step: 3
+        layer: Redis
+        action: Check application cache
+        cache_key: "jobs:category:software-development"
+        if_hit: "Return from Redis (5-20ms) + render (100-200ms total) ✅ GOOD"
+        if_miss: "Query database"
+        
+      - step: 4
+        layer: MySQL
+        action: Execute database query
+        if_cached: "Return from query cache (20-50ms)"
+        if_not_cached: "Full query execution (100-500ms)"
+        result: "Store in Redis, render page, cache in Next.js and Cloudflare (300-800ms) ⚠️ SLOW"
+  
+  cache-population-strategy:
+    on-demand: "Cache populated on first request (cache miss)"
+    warming: "Pre-populate critical paths on deployment"
+    paths_to_warm:
+      - /
+      - /jobs/category/software-development
+      - /jobs/category/data-science
+      - /blog
+      - /companies
+  
+  invalidation-cascade:
+    description: "When content changes, invalidate from bottom to top"
+    example: "Job in 'Software Development' category is updated"
+    cascade:
+      - layer: MySQL
+        action: "Update database record"
+      - layer: Redis
+        action: "Clear jobs:category:software-development, jobs:detail:{id}"
+      - layer: Next.js
+        action: "Trigger revalidation for /jobs/category/[slug]"
+      - layer: Cloudflare
+        action: "Purge /jobs/category/software-development from edge"
+    
+  cache-bypass:
+    authenticated_requests: "Bypass all caches when auth token present"
+    admin_requests: "Bypass all caches for admin users"
+    debug_mode: "Add ?nocache=1 query parameter to bypass"
+    headers:
+      - "Cache-Control: no-cache" → Bypass all caches
+      - "Pragma: no-cache" → Bypass all caches
+      - "Authorization: Bearer *" → Bypass Cloudflare and Next.js
+
+x-migration-notes:
+  breaking-changes: None
+  backward-compatibility: Full
+  rollback-plan: |
+    1. Disable Redis via environment variable
+    2. Application falls back to direct API calls
+    3. No data loss or functionality impact
+    
+  testing-checklist:
+    - Unit tests for cache service
+    - Integration tests for cached endpoints
+    - Load testing with cache enabled/disabled
+    - Cache invalidation verification
+    - Memory leak testing
+    - Failover testing (Redis down scenario)
+    - Performance benchmarking
+
+x-security-considerations:
+  - Use Redis password authentication in production
+  - Enable SSL/TLS for Redis connections
+  - Restrict Redis network access
+  - Implement rate limiting
+  - Sanitize cache keys to prevent injection
+  - Monitor for cache poisoning attacks
+  - Secure cache admin endpoints
+  - Encrypt sensitive cached data
+  - Regular security audits
+
+x-cost-optimization:
+  - Use Redis memory efficiently with LRU eviction
+  - Monitor and optimize cache key sizes
+  - Implement compression for large values
+  - Set appropriate TTL values
+  - Use cache warming strategically
+  - Monitor and eliminate cache waste
+  - Consider Redis cluster for scaling
+
+x-documentation-requirements:
+  - Architecture diagrams
+  - Cache key naming conventions
+  - Invalidation workflow documentation
+  - Monitoring guide
+  - Troubleshooting guide
+  - Performance tuning guide
+  - Deployment checklist
+  - Developer onboarding guide
